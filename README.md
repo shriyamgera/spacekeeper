@@ -1,0 +1,122 @@
+# SpaceKeeper
+
+A Mac app that finds what is wasting space and clears it safely. It works fully offline: it blocks its own
+internet access when it starts, and its AI runs on your Mac.
+
+![The Space map](docs/space-map.png)
+
+*The Space map, on a made-up home folder.*
+
+## Install
+
+Needs macOS 26 and Apple's Command Line Tools (`xcode-select --install`). The AI features need Apple Intelligence
+switched on; everything else works without it. There is no prebuilt download yet, so build it yourself. The build
+downloads nothing.
+
+```
+git clone https://github.com/shriyamgera/spacekeeper.git
+cd spacekeeper
+./build-app.sh
+mv SpaceKeeper.app /Applications/
+```
+
+## Use it
+
+1. Open SpaceKeeper from Applications.
+2. Press **Scan this Mac**. macOS asks once each for Desktop, Documents and Downloads. Allow them, or that folder is skipped.
+3. Safe things are already ticked. Look through the rest, then press **Move to Trash**.
+4. The space comes back when you press **Delete all for good** in Trash history. Until then you can put anything back.
+
+Say how much you need ("I need 10 GB") and it ticks the gentlest choices that reach it.
+For upkeep, open Settings (Cmd+comma) and switch on **Check once a day**.
+
+## What it finds
+
+| Group | Rule |
+|---|---|
+| Caches and logs | Known cache folders over 20 MB, including Unity, conda downloads, Gradle logs and Cargo git copies |
+| Project leftovers | `node_modules`, build output and similar, in projects not changed for 60 days |
+| Old tool versions | Node (nvm, fnm, Volta), Python (pyenv), Ruby (rbenv), Rust toolchains and Android emulator images. The default, the newest, any version a project asks for (`.nvmrc`, `.python-version` and so on) and anything changed in 60 days stay. Old conda environments are marked "be careful" |
+| Leftovers of removed apps | Library folders named after an app that is not on this Mac: not installed, not open, not known to macOS anywhere, and no app by the same maker. Not changed for 30 days. Folders with documents inside are marked "be careful" |
+| Installers and archives | Installers in Downloads or Desktop not opened for 30 days; zips with their unpacked folder beside them |
+| Duplicate files | Same size, then same SHA-256 of every byte. Copies that share their blocks on disk are left out, because deleting them frees nothing |
+| Similar photos | Near copies (edits, bursts, resized or re-saved copies) found with Apple's on-device image AI. Screenshots must also show the same text, number for number. The bigger, better-looking copy stays. Never marked safe |
+| Big files not used | Over 100 MB, no sign of use for 180 days |
+| Apps not opened | Not opened for 180 days |
+| Worth a look | App data over 500 MB, and the disks of Docker, OrbStack, colima and lima. Shown only, never removed |
+
+The **System Data** page splits what your storage settings call System Data into parts: macOS itself, swap,
+update files, space macOS frees by itself, caches, logs, app data, developer files, tool folders, device backups
+and the rest of Library. Each part says who looks after it and links to what SpaceKeeper found inside it.
+
+## Space map
+
+Like SpaceSniffer: the whole Mac drawn as boxes sized by the space they take. Double-click a folder to open it,
+use the arrow or the path to go back up. Colour it three ways:
+
+- **AI verdict**: green safe to clear, amber check first, red be careful, grey not suggested. Right-click a box to tick it.
+- **By type**: videos, apps, photos, caches, music, documents, code, archives.
+- **By age**: when anything inside last changed.
+
+Point at a colour in the key to show only those boxes. The panel beside the map lists the biggest things inside the open
+folder, what SpaceKeeper can clear there, and the AI buttons.
+
+**Ask box.** Type something like "old videos over 1 GB". The on-device AI turns it into a filter; then code checks each part
+against the words you typed and reads exact numbers ("3 years", "under 100 MB") itself, because the small model gets them wrong.
+On 10 questions never used to build it, 9 came out exactly right; the miss ("screen recordings") came back as "did not understand".
+
+**Summarise this folder.** SpaceKeeper writes the numbers. The AI adds one sentence guessing what the folder is for, from the
+names inside, and any answer with a number in it is thrown away: in testing it attached sizes to the wrong things.
+
+The map counts each file once, even when it has two names (hard links), and groups things under 2 MB as "small items".
+
+## Who decides
+
+1. **Fixed rules** say what may be touched at all (`Guard.swift`). They run again on every item at the moment it moves.
+   Keys, password files, `.git`, photo and music libraries, mail, messages, iCloud Drive and system files are off limits.
+2. **A learner** (`Brain.swift`) scores how likely you are to want each thing gone. It learns from what you clear, keep and
+   put back. It can untick things. It cannot make anything "safe".
+3. **The AI model built into macOS** (`Adviser.swift`) answers "What is this?" from the name and folder. It only advises.
+   On 16 made-up names it had never seen it got 12 right, gave no answer for 3, and never wrongly said "clear".
+   On the System Data page it says what a folder is. On 10 folder names never used to write its instructions it named
+   the right app or tool for all 10, though some details were loose. Names that look random get "the name does not say" without asking it.
+4. **Apple's image AI** (`Similar.swift`) compares pictures. On macOS's sample photos, small edits scored 0.08 to 0.45
+   and the closest pair of different photos 0.59, so only scores under 0.35 count as near copies.
+
+## Offline
+
+The first thing the app does is ask the macOS kernel to block all its internet access, for itself and anything it starts.
+That cannot be undone while it runs, and the app closes if the block fails. It has no network code and no outside packages.
+What it remembers is in `~/Library/Application Support/SpaceKeeper`, as plain JSON.
+
+## Build and check
+
+Needs macOS 26 and Apple's Command Line Tools.
+
+```
+./build-app.sh                            # builds SpaceKeeper.app
+swift run spacekeeper-check               # all checks, on a made-up home folder
+swift run spacekeeper-check advice        # scores the AI on made-up names
+swift run spacekeeper-check folders       # scores the AI on folder names
+swift run spacekeeper-check queries       # scores the Ask box
+swift run spacekeeper-check map-bench X   # times the space map on folder X
+swift run spacekeeper-check make-home X   # makes a made-up home to try the app on:
+open -n SpaceKeeper.app --args --home X   # (give the full path of X)
+```
+
+After a rebuild macOS asks for folder access again.
+
+## Safety
+
+SpaceKeeper only moves things to the Trash and remembers where they came from, so you can put them back until you
+press **Delete all for good**. Still, look at what is ticked before you press **Move to Trash**. It comes with no
+warranty (see the licence).
+
+## Contributing
+
+Issues and pull requests are welcome. Run `swift run spacekeeper-check` before sending a change. The checks build a
+made-up home folder and never touch your own files. Please keep the app free of network code and outside packages.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
