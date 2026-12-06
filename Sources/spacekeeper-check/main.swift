@@ -481,6 +481,84 @@ let cells = MapLayout.cells(map, in: CGRect(x: 0, y: 0, width: 900, height: 600)
 check(!cells.isEmpty && cells.allSatisfy { CGRect(x: 0, y: 0, width: 900, height: 600).contains($0.rect) }, "the drawn boxes stay inside the map")
 check(cells.filter(\.frame).allSatisfy { f in cells.filter { $0.node.parent === f.node }.allSatisfy { f.rect.contains($0.rect) } }, "a folder's boxes sit inside its frame")
 
+part("Live map")
+let liveBuilder = MapBuilder(place: Place(home: h8.root, real: false))
+liveBuilder.liveEvery = 0
+var copies: [MapNode] = []
+liveBuilder.live = { copies.append($0) }
+let full = liveBuilder.build()
+check(copies.count > 20, "copies of the map arrive while it is drawn: \(copies.count)")
+check(full.bytes == map.bytes, "sending copies does not change the finished map")
+var fullIDs = Set<ObjectIdentifier>(), fullPaths = Set<String>()
+full.walk { fullIDs.insert($0.id); if let p = $0.path { fullPaths.insert(p) } }
+var grows = true, under = true, adds = true, apart = true, last: Int64 = 0
+for c in copies {
+    if c.bytes < last { grows = false }
+    last = c.bytes
+    if c.bytes > full.bytes { under = false }
+    c.walk { n in
+        if !n.children.isEmpty && n.bytes != n.children.reduce(0, { $0 + $1.bytes }) { adds = false }
+        if fullIDs.contains(n.id) { apart = false }
+    }
+}
+check(grows, "the map only grows while it is drawn")
+check(under, "no copy is bigger than the finished map")
+check(adds, "in every copy each folder is the sum of what is inside it")
+check(apart, "copies share no boxes with the map being drawn")
+var lastPaths = Set<String>()
+copies.last?.walk { if let p = $0.path { lastPaths.insert(p) } }
+check(lastPaths.count > 10 && lastPaths.isSubset(of: fullPaths), "copies keep real paths, so the open folder can stay open: \(lastPaths.count)")
+check(copies.last.map { $0.bytes * 10 >= full.bytes * 9 } == true, "the last copy has nearly everything")
+var fullBytes: [String: Int64] = [:]
+full.walk { if let p = $0.path { fullBytes[p] = $0.bytes } }
+let growing = copies.contains { c in
+    var seen = false
+    c.walk { n in if n !== c, let p = n.path, n.isDir, let f = fullBytes[p], f > n.bytes, n.bytes > 0 { seen = true } }
+    return seen
+}
+check(growing, "folders show up while they are still being listed, not only when done")
+
+part("The map after moves, put-backs and deletes")
+let edit = MapBuilder(place: Place(home: h8.root, real: false)).build()
+var at: [String: MapNode] = [:]
+edit.walk { if let p = $0.path { at[p] = $0 } }
+func addsUp(_ m: MapNode) -> Bool {
+    var ok = true
+    m.walk { n in
+        if !n.children.isEmpty && n.bytes != n.children.reduce(0, { $0 + $1.bytes }) { ok = false }
+        if zip(n.children, n.children.dropFirst()).contains(where: { $0.bytes < $1.bytes }) { ok = false }
+    }
+    return ok
+}
+if let nm = at[h8.root + "/code/old-shop/node_modules"], let shop = nm.parent {
+    let total = edit.bytes, shopBytes = shop.bytes
+    nm.takeOff()
+    check(edit.bytes == total - nm.bytes && shop.bytes == shopBytes - nm.bytes, "taking a box off shrinks every folder around it")
+    check(!shop.children.contains { $0 === nm } && addsUp(edit), "the box is gone and the map still adds up, biggest first")
+    let tb = MapNode.trash(nm.bytes, files: nm.files)
+    edit.insert(tb)
+    check(edit.bytes == total && tb.isTrash && edit.children.contains { $0 === tb } && addsUp(edit), "its space shows up in the Trash box")
+    nm.putBack()
+    check(shop.children.contains { $0 === nm } && shop.bytes == shopBytes, "a put-back returns the box to its folder")
+    nm.putBack()
+    check(shop.children.filter { $0 === nm }.count == 1, "putting back twice does not add it twice")
+    tb.grow(by: -tb.bytes)
+    tb.takeOff()
+    check(edit.bytes == total && addsUp(edit), "with the Trash box gone the map adds up as before")
+    let small = edit.children.first { $0.grouped } ?? at.values.first { $0.children.contains(where: \.grouped) }?.children.first { $0.grouped }
+    if let small {
+        let t2 = edit.bytes
+        small.grow(by: -1_000, files: -1)
+        small.reorder()
+        check(edit.bytes == t2 - 1_000 && addsUp(edit), "a small thing leaving shrinks its group and every folder around it")
+    } else { check(false, "the map has a group of small things") }
+} else { check(false, "the map has old-shop/node_modules") }
+let withTrash = MapBuilder(place: Place(home: h8.root, real: false))
+withTrash.trash = (50_000_000, 3)
+let tm = withTrash.build()
+check(tm.children.contains { $0.isTrash && $0.bytes == 50_000_000 } && tm.bytes == map.bytes + 50_000_000 && addsUp(tm),
+      "what SpaceKeeper has in the Trash is its own box in the home folder")
+
 part("The Ask box, without the AI")
 let raw = MapQuery.parse("kinds=videos; min_mb=; max_mb=10000; older_days=30; newer_days=; name=movies; folder=")!
 let fixed = raw.grounded(in: "movies I haven't opened in two years")

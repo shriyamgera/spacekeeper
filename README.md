@@ -58,6 +58,10 @@ use the arrow or the path to go back up. Colour it three ways:
 - **By type**: videos, apps, photos, caches, music, documents, code, archives.
 - **By age**: when anything inside last changed.
 
+It is live. The map fills in while the scan runs, and you can open folders before it finishes. When you move something
+to the Trash its box leaves at once and its space moves to an **In the Trash** box, which empties when you delete
+for good. Put something back and its box returns. The lists fill in during the scan too.
+
 Point at a colour in the key to show only those boxes. The panel beside the map lists the biggest things inside the open
 folder, what SpaceKeeper can clear there, and the AI buttons.
 

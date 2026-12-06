@@ -37,6 +37,10 @@ public final class Scanner {
     public private(set) var system: [SystemPart] = []
     private var progress = Progress()
     private var lastReport = Date.distantPast
+    /// Gets the findings so far, twice a second while scanning. Called on the scanning thread.
+    public var live: (([Finding]) -> Void)?
+    private var lastLive = Date.distantPast
+    private var runThread: Thread?
 
     /// - Parameters:
     ///   - kept: items you told SpaceKeeper to always keep.
@@ -58,6 +62,7 @@ public final class Scanner {
     }
 
     public func run() -> [Finding] {
+        runThread = Thread.current
         stage("Looking for leftovers of removed apps")
         scanOrphans()
         stage("Looking at caches and logs")
@@ -85,6 +90,14 @@ public final class Scanner {
     func stage(_ s: String) {
         progress.stage = s
         report(progress)
+        share()
+    }
+
+    /// Sends the findings so far. Only from the scanning thread, because only it adds findings.
+    private func share() {
+        guard let live, Thread.current === runThread, Date().timeIntervalSince(lastLive) > 0.5 else { return }
+        lastLive = Date()
+        live(Array(findings.values))
     }
 
     func tick(_ n: Int = 1) {
@@ -92,6 +105,7 @@ public final class Scanner {
         if progress.files % 512 < n, Date().timeIntervalSince(lastReport) > 0.1 {
             lastReport = Date()
             report(progress)
+            share()
         }
     }
 

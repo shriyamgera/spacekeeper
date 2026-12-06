@@ -7,6 +7,10 @@ enum Page: Hashable {
     case overview, map, system, kind(Kind), history
 }
 
+/// Hands a copy of the map from the drawing thread to the screen. The copy is new and the drawing
+/// thread never touches it again, so passing it across is safe.
+struct Sent: @unchecked Sendable { let node: MapNode }
+
 /// A stop switch that the scanning thread can read.
 final class StopFlag: @unchecked Sendable {
     private let lock = NSLock()
@@ -63,6 +67,13 @@ final class AppModel: ObservableObject {
     /// The message is about things that were just moved, so it comes with a way to Trash history.
     @Published var offerTrash = false
     private var stopFlag = StopFlag()
+    /// Which scan the live copies belong to, so a late copy from an older scan is ignored.
+    private var scanID = 0
+    /// What was on screen before a scan, put back if the scan is stopped.
+    private var beforeScan: (map: MapNode?, root: String?, findings: [Finding])?
+    /// Boxes taken off the map for things moved to the Trash, so a put-back can return them.
+    /// `bytes` is what the Trash box grew by.
+    private var takenOff: [String: (node: MapNode?, shrunk: MapNode?, bytes: Int64)] = [:]
 
     init(_ place: Place) {
         self.place = place
@@ -90,18 +101,22 @@ final class AppModel: ObservableObject {
 
     // MARK: Space map
 
+    /// The box for a path, or the closest box around it.
+    private func closest(_ path: String) -> MapNode? {
+        var p = path
+        while true {
+            if let n = nodeByPath[p] { return n }
+            let up = (p as NSString).deletingLastPathComponent
+            if up == p || up.count <= 1 { return nil }
+            p = up
+        }
+    }
+
     /// Adds every finding's size to the box it sits in and to every box around it.
     private func countClearable() {
         var out: [ObjectIdentifier: [Safety: Int64]] = [:]
         for f in findings where f.kind != .lookOnly {
-            var p = f.path, node: MapNode?
-            while node == nil {
-                node = nodeByPath[p]
-                let up = (p as NSString).deletingLastPathComponent
-                if up == p || up.count <= 1 { break }
-                p = up
-            }
-            var n = node
+            var n = closest(f.path)
             while let x = n { out[x.id, default: [:]][f.safety, default: 0] += f.bytes; n = x.parent }
         }
         clearable = out
@@ -269,17 +284,35 @@ final class AppModel: ObservableObject {
         guard !scanning else { return }
         scanning = true
         notice = nil
+        scanID += 1
+        let id = scanID
+        beforeScan = (map, mapRoot?.path, findings)
         let flag = StopFlag()
         stopFlag = flag
         // On a made-up home nothing about the real Mac is used, not even which apps are open.
         let open = place.real ? Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.path }) : []
         let (place, settings, kept) = (place, settings, store.kept)
+        let trash = (bytes: inTrashBytes, files: inTrash.count)
         Task.detached(priority: .userInitiated) {
             let scanner = Scanner(place: place, settings: settings, kept: kept, running: open, trustAdded: place.real,
                                   report: { p in Task { @MainActor in self.progress = p } },
                                   stop: { flag.isSet })
+            // Findings and the map show up while the scan runs, not only at the end.
+            scanner.live = { found in Task { @MainActor in self.showLive(id, found: found) } }
             // The space map is drawn at the same time, on its own thread.
-            let drawing = Task.detached(priority: .userInitiated) { MapBuilder(place: place, stop: { flag.isSet }).build() }
+            let drawing = Task.detached(priority: .userInitiated) {
+                let builder = MapBuilder(place: place, stop: { flag.isSet })
+                builder.trash = trash
+                builder.live = { copy in
+                    let sent = Sent(node: copy)
+                    Task { @MainActor in self.showLive(id, map: sent.node) }
+                }
+                let done = builder.build()
+                // The scanner may still be busy. The finished map can show now: nothing changes it any more.
+                let sent = Sent(node: done)
+                Task { @MainActor in self.showLive(id, map: sent.node) }
+                return done
+            }
             let found = scanner.run()
             let system = scanner.system
             await MainActor.run { self.progress.stage = "Drawing the space map" }
@@ -290,20 +323,45 @@ final class AppModel: ObservableObject {
 
     func stop() { stopFlag.set() }
 
+    /// A copy of the map or the findings so far, while a scan runs.
+    private func showLive(_ id: Int, map copy: MapNode? = nil, found: [Finding]? = nil) {
+        guard scanning, id == scanID else { return }
+        if let copy { setMap(copy, follow: true) }
+        if let found { findings = store.scored(found) }
+    }
+
+    /// Shows a map. With `follow`, stays in the folder you have open when the new map has it too.
+    private func setMap(_ m: MapNode?, follow: Bool) {
+        let root = mapRoot?.path, pick = mapPick?.path
+        map = m
+        nodeByPath = [:]
+        m?.walk { n in if let p = n.path { nodeByPath[p] = n } }
+        let open = follow ? root.flatMap { nodeByPath[$0] } : nil
+        mapRoot = open?.canOpen == true ? open : m
+        mapPick = follow ? pick.flatMap { nodeByPath[$0] } : nil
+        summaries = [:]
+        countClearable()
+        findMatches()
+    }
+
     private func finish(_ found: [Finding], _ system: [SystemPart], _ map: MapNode?, stopped: Bool) {
         scanning = false
         progress = .init()
+        let before = beforeScan
+        beforeScan = nil
         // A stopped scan may have measured only part of a folder, so its numbers cannot be trusted.
+        // What was on screen before the scan comes back.
         if stopped {
-            notice = "Scan stopped."
+            if let before {
+                setMap(before.map, follow: false)
+                mapRoot = before.root.flatMap { nodeByPath[$0] } ?? before.map
+                findings = before.findings
+            }
+            notice = scanned ? "Scan stopped. This is the last full scan again." : "Scan stopped."
             return
         }
-        self.map = map
-        mapRoot = map
-        mapPick = nil
-        summaries = [:]
-        nodeByPath = [:]
-        map?.walk { n in if let p = n.path { nodeByPath[p] = n } }
+        takenOff = [:]
+        setMap(map, follow: true)
         findings = store.scored(found)
         self.system = system
         findMatches()
@@ -365,6 +423,7 @@ final class AppModel: ObservableObject {
         for m in out.moved { store.brain.learn(m.item, .cleared) }
         store.history += out.moved
         history = store.history
+        mapMoved(out.moved.map(\.item))
         let gone = Set(out.moved.map(\.item.id))
         findings = store.scored(findings.filter { !gone.contains($0.id) })
         ticked.subtract(gone)
@@ -385,6 +444,7 @@ final class AppModel: ObservableObject {
             store.refreshHistory()
         } else {
             setState(m, .putBack)
+            mapPutBack(m.item)
             store.brain.learn(m.item, .putBack)
             findings = store.scored(findings)
             notice = "\(title(m.item)) is back where it was."
@@ -403,6 +463,7 @@ final class AppModel: ObservableObject {
                 self.working = nil
                 let done = results.filter { $0.1 == nil }.map(\.0)
                 done.forEach { self.setState($0, .deleted) }
+                self.mapDeleted(done.map(\.item))
                 self.store.refreshHistory()
                 self.history = self.store.history
                 self.space = Disk.space(place.home)
@@ -411,6 +472,109 @@ final class AppModel: ObservableObject {
                     ?? "\(sizeText(done.reduce(0) { $0 + $1.item.bytes })) deleted for good."
             }
         }
+    }
+
+    // MARK: Keeping the map up to date
+
+    /// The box for what SpaceKeeper has in the Trash, in the home folder.
+    private func trashBox(make: Bool) -> MapNode? {
+        guard let you = nodeByPath[place.home] else { return nil }
+        if let t = you.children.first(where: \.isTrash) { return t }
+        guard make else { return nil }
+        let t = MapNode.trash(0, files: 0)
+        you.insert(t)
+        return t
+    }
+
+    /// Where a thing that is not a box of its own sits: the box of small things in its folder, or the box it is part of.
+    private func holder(_ path: String) -> MapNode? {
+        guard let up = closest(path) else { return nil }
+        return up.children.isEmpty ? up : up.children.first(where: \.grouped) ?? up
+    }
+
+    private func forgetBoxes(under n: MapNode) { n.walk { x in if let p = x.path { nodeByPath[p] = nil } } }
+
+    /// Takes moved things off the map at once and adds their space to the Trash box.
+    private func mapMoved(_ items: [Finding]) {
+        guard map != nil else { return }
+        var added: Int64 = 0
+        for f in items {
+            if let n = nodeByPath[f.path], n.parent != nil {
+                n.takeOff()
+                forgetBoxes(under: n)
+                takenOff[f.path] = (n, nil, n.bytes)
+                added += n.bytes
+                if let r = mapRoot, r.trail.contains(where: { $0 === n }) { mapRoot = n.parent }
+                if let p = mapPick, p.trail.contains(where: { $0 === n }) { mapPick = nil }
+            } else if let h = holder(f.path) {
+                let b = min(f.bytes, h.bytes)
+                h.grow(by: -b, files: -1)
+                h.reorder()
+                takenOff[f.path] = (nil, h, b)
+                added += b
+            }
+        }
+        if added > 0, let t = trashBox(make: true) {
+            t.grow(by: added, files: items.count)
+            t.reorder()
+        }
+        mapChanged()
+    }
+
+    /// Returns a thing that came back from the Trash to the map.
+    private func mapPutBack(_ f: Finding) {
+        guard map != nil else { return }
+        var back = f.bytes
+        if let t = takenOff.removeValue(forKey: f.path) {
+            back = t.bytes
+            if let n = t.node {
+                n.putBack()
+                n.walk { x in if let p = x.path { nodeByPath[p] = x } }
+            } else if let h = t.shrunk {
+                h.grow(by: t.bytes, files: 1)
+                h.reorder()
+            }
+        } else if let up = closest(f.path) {
+            // It went to the Trash before this map was drawn.
+            var dir: ObjCBool = false
+            FileManager.default.fileExists(atPath: f.path, isDirectory: &dir)
+            if !up.children.isEmpty, (f.path as NSString).deletingLastPathComponent == up.path {
+                let n = MapNode.box(f.name, dir: dir.boolValue, bytes: f.bytes, files: 1)
+                up.insert(n)
+                if let p = n.path { nodeByPath[p] = n }
+            } else {
+                up.grow(by: f.bytes, files: 1)
+                up.reorder()
+            }
+        }
+        if let t = trashBox(make: false) { shrinkTrash(t, by: back, files: 1) }
+        mapChanged()
+    }
+
+    /// Deleting for good empties the Trash box and gives the space back as free space.
+    private func mapDeleted(_ items: [Finding]) {
+        guard map != nil, let t = trashBox(make: false) else { return }
+        let gone = items.reduce(Int64(0)) { $0 + (takenOff.removeValue(forKey: $1.path)?.bytes ?? $1.bytes) }
+        let freed = min(gone, t.bytes)
+        shrinkTrash(t, by: gone, files: items.count)
+        if let free = map?.children.first(where: { $0.kind == .free }) {
+            free.grow(by: freed)
+            free.reorder()
+        }
+        mapChanged()
+    }
+
+    private func shrinkTrash(_ t: MapNode, by bytes: Int64, files: Int) {
+        t.grow(by: -min(bytes, t.bytes), files: -files)
+        if t.bytes <= 0 { t.takeOff() } else { t.reorder() }
+    }
+
+    /// The map was changed in place, so its numbers and picture are worked out again.
+    private func mapChanged() {
+        summaries = [:]
+        countClearable()
+        findMatches()
+        objectWillChange.send()
     }
 
     private func setState(_ m: Moved, _ s: Moved.State) {

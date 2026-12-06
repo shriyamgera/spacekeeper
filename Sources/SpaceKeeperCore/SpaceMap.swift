@@ -55,6 +55,10 @@ public final class MapNode: Identifiable {
     let base: String?
     /// A short note for synthetic boxes.
     public internal(set) var note = ""
+    /// The box of small things grouped together inside a folder.
+    public internal(set) var grouped = false
+    /// The box for what SpaceKeeper moved to the Trash.
+    public internal(set) var isTrash = false
 
     init(_ name: String, dir: Bool, synthetic: Bool = false, base: String? = nil) {
         self.name = name
@@ -88,6 +92,76 @@ public final class MapNode: Identifiable {
         body(self)
         for c in children { c.walk(body) }
     }
+
+    // MARK: Changing the map after a move, a put-back or a delete
+
+    /// Changes the size of this box and of every box around it.
+    public func grow(by bytes: Int64, files: Int = 0) {
+        var n: MapNode? = self
+        while let x = n {
+            x.bytes = max(0, x.bytes + bytes)
+            x.files = max(0, x.files + files)
+            n = x.parent
+        }
+    }
+
+    /// Takes this box off the map. It keeps the folder it was in, so `putBack()` can return it.
+    public func takeOff() {
+        guard let p = parent, let i = p.children.firstIndex(where: { $0 === self }) else { return }
+        p.children.remove(at: i)
+        p.grow(by: -bytes, files: -files)
+        p.reorder()
+        home = p
+    }
+
+    /// Returns a box taken off with `takeOff()` to its folder.
+    public func putBack() {
+        guard let p = home, parent == nil || parent === p, !p.children.contains(where: { $0 === self }) else { return }
+        p.add(self)
+        p.grow(by: bytes, files: files)
+        reorder()
+        home = nil
+    }
+    private weak var home: MapNode?
+
+    /// Puts a box in this folder, in size order.
+    public func insert(_ c: MapNode) {
+        add(c)
+        grow(by: c.bytes, files: c.files)
+        c.reorder()
+    }
+
+    /// Puts boxes back in size order after this one changed size: in its folder and every folder around it.
+    public func reorder() {
+        var n = parent
+        while let x = n {
+            x.children.sort { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
+            n = x.parent
+        }
+    }
+
+    /// The box that stands for what SpaceKeeper moved to the Trash and has not deleted for good.
+    public static func trash(_ bytes: Int64, files: Int) -> MapNode {
+        let n = MapNode("In the Trash", dir: false, synthetic: true)
+        n.bytes = bytes
+        n.files = files
+        n.isTrash = true
+        n.note = "What you moved to the Trash with SpaceKeeper. It still takes space until you delete it for good in Trash history."
+        return n
+    }
+
+    /// A box for a file or folder that came back from the Trash after the map was drawn.
+    public static func box(_ name: String, dir: Bool, bytes: Int64, files: Int) -> MapNode {
+        let n = MapNode(name, dir: dir)
+        n.bytes = bytes
+        n.files = files
+        n.newest = Date().timeIntervalSince1970
+        n.kind = dir ? .other : FileKind.of(name)
+        return n
+    }
+
+    /// Sets the size of a box that is not a real file, such as free space.
+    public func setSize(_ bytes: Int64) { grow(by: bytes - self.bytes) }
 }
 
 /// Builds the space map: every folder and every file of 2 MB or more, with the rest grouped as
@@ -100,6 +174,23 @@ public final class MapBuilder {
     let home: String
     /// One file with two names takes its space once.
     let linked = Linked()
+    /// What SpaceKeeper has in the Trash, shown as its own box in the home folder.
+    public var trash: (bytes: Int64, files: Int) = (0, 0)
+    /// Gets a copy of the map so far, a few times a second while it is drawn. Called on the drawing thread.
+    public var live: ((MapNode) -> Void)?
+
+    /// The folders being listed right now, outermost first, with the small things counted so far.
+    private final class Frame {
+        let node: MapNode
+        var small = (bytes: Int64(0), files: 0, newest: 0.0)
+        init(_ node: MapNode) { self.node = node }
+    }
+    private var frames: [Frame] = []
+    private var lastLive: UInt64 = 0
+    /// How often a copy goes out, in nanoseconds.
+    public var liveEvery: UInt64 = 400_000_000
+    /// Levels and boxes in each live copy. The map shows three levels at a time.
+    static let liveLevels = 5, liveBoxes = 6000
 
     public init(place: Place, keep: Int64 = 2_000_000, stop: @escaping () -> Bool = { false }, tick: @escaping (Int) -> Void = { _ in }) {
         self.place = place
@@ -111,9 +202,11 @@ public final class MapBuilder {
 
     /// The whole Mac on a real home; just the home folder on a made-up one.
     public func build() -> MapNode {
-        let you = folder(home, name: "Your home folder", base: home)
-        guard place.real else { return you }
+        guard place.real else { return withTrash(folder(home, name: "Your home folder", base: home)) }
         let root = MapNode("This Mac", dir: true, synthetic: true)
+        frames = [Frame(root)]
+        defer { frames = [] }
+        let you = withTrash(folder(home, name: "Your home folder", base: home))
         root.add(you)
         let apps = folder("/Applications", name: "Applications", base: "/Applications")
         root.add(apps)
@@ -141,6 +234,13 @@ public final class MapBuilder {
         return root
     }
 
+    private func withTrash(_ you: MapNode) -> MapNode {
+        guard trash.bytes > 0 else { return you }
+        you.add(.trash(trash.bytes, files: trash.files))
+        finish(you)
+        return you
+    }
+
     /// Folders shown as one box: apps, libraries, things a tool can rebuild, and private folders.
     private func single(_ path: String, _ name: String, siblings: Set<String>) -> FileKind? {
         let ext = (name as NSString).pathExtension.lowercased()
@@ -164,14 +264,17 @@ public final class MapBuilder {
     func folder(_ path: String, name: String, base: String? = nil, depth: Int = 0, hint: FileKind? = nil) -> MapNode {
         let node = MapNode(name, dir: true, base: base)
         guard let top = Files.info(path) else { return node }
+        let frame = Frame(node)
+        frames.append(frame)
+        defer { frames.removeLast() }
         let entries = Files.list(path)
         tick(entries.count)
         let names = Set(entries.map(\.name))
         let cacheRoot = isCacheRoot(path)
-        var small = (bytes: Int64(0), files: 0, newest: 0.0)
         var mix: [FileKind: Int64] = [:]
         for e in entries {
             if stop() { break }
+            share()
             let p = path + "/" + e.name
             var child: MapNode
             if e.isDir {
@@ -201,11 +304,12 @@ public final class MapBuilder {
             if child.bytes >= keep {
                 node.add(child)
             } else {
-                small.bytes += child.bytes
-                small.files += child.files
-                small.newest = max(small.newest, child.newest)
+                frame.small.bytes += child.bytes
+                frame.small.files += child.files
+                frame.small.newest = max(frame.small.newest, child.newest)
             }
         }
+        let small = frame.small
         if small.bytes > 0 {
             let s = MapNode("\(small.files.formatted()) small \(small.files == 1 ? "item" : "items")", dir: false, synthetic: true)
             s.bytes = small.bytes
@@ -213,6 +317,7 @@ public final class MapBuilder {
             s.newest = small.newest
             s.kind = .other
             s.note = "Files and folders under \(keep / 1_000_000) MB each, grouped so the map stays readable."
+            s.grouped = true
             node.add(s)
         }
         node.kind = mix.max { $0.value < $1.value }?.key ?? .other
@@ -227,6 +332,59 @@ public final class MapBuilder {
         node.bytes = node.children.reduce(0) { $0 + $1.bytes }
         node.files = node.children.reduce(0) { $0 + $1.files }
         node.newest = node.children.map(\.newest).max() ?? 0
+    }
+
+    // MARK: Live copies
+
+    /// Sends a copy of the map so far, if the last one went out long enough ago.
+    private func share() {
+        guard let live, !frames.isEmpty else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        guard now &- lastLive >= liveEvery else { return }
+        lastLive = now
+        live(snapshot())
+    }
+
+    /// A copy of the map as far as it is drawn: finished folders as they are, and the folders being
+    /// listed with what they hold so far. The copy is new, so the screen can use it while drawing goes on.
+    func snapshot() -> MapNode {
+        // Sizes so far of the folders being listed, from the innermost out.
+        var sofar = [(bytes: Int64, files: Int, newest: Double)](repeating: (0, 0, 0), count: frames.count)
+        for i in frames.indices.reversed() {
+            var t = frames[i].small
+            for c in frames[i].node.children { t.bytes += c.bytes; t.files += c.files; t.newest = max(t.newest, c.newest) }
+            if i + 1 < frames.count { t.bytes += sofar[i + 1].bytes; t.files += sofar[i + 1].files; t.newest = max(t.newest, sofar[i + 1].newest) }
+            sofar[i] = t
+        }
+        var budget = Self.liveBoxes
+        func copy(_ n: MapNode, frame: Int?, level: Int) -> MapNode {
+            let c = MapNode(n.name, dir: n.isDir, synthetic: n.synthetic, base: n.base)
+            (c.bytes, c.files, c.newest, c.kind, c.note, c.grouped, c.isTrash) = (n.bytes, n.files, n.newest, n.kind, n.note, n.grouped, n.isTrash)
+            if let i = frame { (c.bytes, c.files, c.newest) = sofar[i] }
+            budget -= 1
+            guard level < Self.liveLevels, budget > 0 else { return c }
+            var kids = n.children.map { (node: $0, frame: Int?.none, bytes: $0.bytes) }
+            if let i = frame, i + 1 < frames.count { kids.append((frames[i + 1].node, i + 1, sofar[i + 1].bytes)) }
+            if frame != nil { kids.sort { $0.bytes > $1.bytes } }
+            for k in kids.prefix(400) where budget > 0 && k.bytes > 0 { c.add(copy(k.node, frame: k.frame, level: level + 1)) }
+            // Small things counted so far, and anything left out of the copy.
+            let shown = c.children.reduce(Int64(0)) { $0 + $1.bytes }
+            if c.bytes > shown, !c.children.isEmpty {
+                let rest = MapNode("Smaller items", dir: false, synthetic: true)
+                rest.bytes = c.bytes - shown
+                rest.files = max(0, c.files - c.children.reduce(0) { $0 + $1.files })
+                rest.grouped = true
+                rest.note = "Small files, and things still being measured."
+                c.add(rest)
+            }
+            if frame != nil, n.isDir {
+                var mix: [FileKind: Int64] = [:]
+                for k in c.children where !k.synthetic { mix[k.kind, default: 0] += k.bytes }
+                c.kind = mix.max { $0.value < $1.value }?.key ?? .other
+            }
+            return c
+        }
+        return copy(frames[0].node, frame: 0, level: 0)
     }
 }
 

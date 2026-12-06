@@ -74,6 +74,7 @@ struct SpaceMapPage: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         topBar(root)
+                        if model.scanning { scanStrip }
                         askBar
                         Divider()
                         canvas(root).padding(8)
@@ -126,6 +127,19 @@ struct SpaceMapPage: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
+    }
+
+    /// While a scan runs, the map fills in as folders are measured.
+    private var scanStrip: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(model.progress.stage).lineLimit(1)
+            Text("\(model.progress.files.formatted()) files").monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 8)
+            Text("The map fills in as it goes").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Button("Stop") { model.stop() }.controlSize(.small)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6).background(.quaternary.opacity(0.5))
     }
 
     private var askBar: some View {

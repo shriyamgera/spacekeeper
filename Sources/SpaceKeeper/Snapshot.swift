@@ -28,8 +28,8 @@ enum Snapshot {
         let dark = CommandLine.arguments.contains("--dark")
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
-        func save(_ name: String, _ w: NSWindow?) async {
-            await wait(1.2)
+        func save(_ name: String, _ w: NSWindow?, after: Double = 1.2) async {
+            await wait(after)
             guard let w, let i = photo(w) else { print("no picture of \(name)"); return }
             try! NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])!
                 .write(to: URL(fileURLWithPath: dir + "/\(name)\(dark ? "-dark" : "").png"))
@@ -46,8 +46,14 @@ enum Snapshot {
         await save("1-start", main)
         model.page = .kind(.duplicate)
         await save("1b-not-scanned", main)
-        model.page = .overview
+        // While it scans: the map and the lists fill in as they go.
+        model.page = .map
         model.scan()
+        await save("2l-map-live", main, after: 0.3)
+        print("While scanning:", model.scanning ? "yes" : "no", "| map", model.map.map { sizeText($0.bytes) } ?? "none", "| findings", model.findings.count)
+        model.page = .overview
+        await save("2l-overview-live", main, after: 0.2)
+        print("While scanning:", model.scanning ? "yes" : "no", "| findings", model.findings.count)
         while model.scanning { await wait(0.1) }
         await save("2-overview", main)
         model.page = .map
@@ -94,6 +100,14 @@ enum Snapshot {
         }
         // Clearing: everything on a page, then everything else, then deleting for good, as a person would.
         func settle() async { while model.working != nil { await wait(0.1) } }
+        func mapLine(_ label: String) {
+            guard let m = model.map else { print(label, "no map"); return }
+            var ok = true
+            m.walk { n in if !n.children.isEmpty && n.bytes != n.children.reduce(0, { $0 + $1.bytes }) { ok = false } }
+            let box = m.children.first(where: \.isTrash)?.bytes ?? 0
+            print("Map \(label): \(m.bytes) bytes, Trash box \(box), in Trash \(model.inTrashBytes), " + (ok ? "adds up" : "DOES NOT ADD UP"))
+        }
+        mapLine("before clearing")
         model.page = .kind(.duplicate)
         await wait(0.5)
         let rest = model.ticked
@@ -108,15 +122,23 @@ enum Snapshot {
         model.moveTicked()
         await settle()
         await save("6-some-left", main)
+        mapLine("after two moves")
+        model.page = .map
+        await save("6m-map-after-move", main)
         model.page = .history
         if let m = model.inTrash.first { model.putBack(m) }
+        mapLine("after a put-back")
         await save("7-history", main)
         if let m = model.inTrash.last { model.deleteForGood([m]) }
         await settle()
         await save("8-one-deleted", main)
+        mapLine("after deleting one")
         model.deleteForGood(model.inTrash)
         await settle()
         await save("9-all-deleted", main)
+        mapLine("after deleting all")
+        model.page = .map
+        await save("9m-map-emptied", main)
         model.page = .overview
         await save("10-overview-after", main)
         model.page = .kind(.cache)

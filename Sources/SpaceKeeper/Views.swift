@@ -197,7 +197,11 @@ struct Overview: View {
                     .font(.callout)
                 }
                 .card()
-                if model.scanning { ScanProgress().card() } else if model.scanned { results } else { start.card() }
+                if model.scanning {
+                    ScanProgress().card()
+                    // What has been found so far, while the scan goes on.
+                    if !model.findings.isEmpty { results }
+                } else if model.scanned { results } else { start.card() }
             }
             .padding(24).frame(maxWidth: 780).frame(maxWidth: .infinity)
         }
