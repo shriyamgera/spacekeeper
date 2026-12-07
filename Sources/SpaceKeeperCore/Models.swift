@@ -2,6 +2,11 @@ import Foundation
 
 public enum Kind: String, Codable, CaseIterable, Sendable {
     case cache, leftover, tools, orphan, installer, duplicate, similar, bigUnused, app, lookOnly
+    /// The original of a file SpaceKeeper made smaller. It only ever appears in Trash history.
+    case shrunk
+
+    /// The kinds that have a page of their own.
+    public static var pages: [Kind] { allCases.filter { $0 != .shrunk } }
 
     public var title: String {
         switch self {
@@ -15,6 +20,7 @@ public enum Kind: String, Codable, CaseIterable, Sendable {
         case .bigUnused: "Big files not used"
         case .app: "Apps not opened"
         case .lookOnly: "Worth a look"
+        case .shrunk: "Originals of shrunk files"
         }
     }
     public var blurb: String {
@@ -29,6 +35,7 @@ public enum Kind: String, Codable, CaseIterable, Sendable {
         case .bigUnused: "Large files you have not opened for a long time."
         case .app: "Apps you have not opened for a long time."
         case .lookOnly: "Large app folders. SpaceKeeper never removes these; clear them inside the app they belong to."
+        case .shrunk: "Originals of files SpaceKeeper made smaller, kept in the Trash until you are sure."
         }
     }
     public var symbol: String {
@@ -43,6 +50,7 @@ public enum Kind: String, Codable, CaseIterable, Sendable {
         case .bigUnused: "clock.arrow.circlepath"
         case .app: "app.dashed"
         case .lookOnly: "eye"
+        case .shrunk: "arrow.down.right.and.arrow.up.left"
         }
     }
 }
@@ -88,8 +96,10 @@ public struct Finding: Identifiable, Codable, Hashable, Sendable {
     public var stamp: Stamp
     public var inCloud = false
     public var inProject = false
-    /// For a duplicate: the copy that stays.
+    /// For a duplicate: the copy that stays. For a shrunk original: the smaller copy.
     public var keeper: String?
+    /// For a shrunk original: the smaller copy as it was made, so it is only removed if unchanged.
+    public var made: Stamp?
     /// 0 to 1: how likely you are to want this gone, from the learner.
     public var score = 0.5
 

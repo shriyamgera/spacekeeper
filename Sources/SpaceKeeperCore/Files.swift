@@ -106,6 +106,42 @@ public enum Files {
 
     public static func seconds(_ t: timespec) -> Double { Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
 
+    /// Sets when a file was last opened back to what it was, so that SpaceKeeper looking at it does not
+    /// count as you using it. Its contents and change date are not touched.
+    public static func restoreAccessTime(_ path: String, _ seconds: Double) {
+        guard seconds > 0 else { return }
+        let whole = seconds.rounded(.down)
+        var times = [timespec(tv_sec: Int(whole), tv_nsec: Int((seconds - whole) * 1e9)), timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT))]
+        _ = utimensat(AT_FDCWD, path, &times, AT_SYMLINK_NOFOLLOW)
+    }
+
+    /// Gives a new copy the original's dates, and its tags and other details stored with the file.
+    public static func copyDetails(from src: String, to dst: String, xattrs: Bool) {
+        if xattrs {
+            let skip: Set<String> = ["com.apple.ResourceFork", "com.apple.decmpfs", "com.apple.rootless", "com.apple.provenance"]
+            let size = listxattr(src, nil, 0, XATTR_NOFOLLOW)
+            if size > 0 {
+                var names = [CChar](repeating: 0, count: size)
+                _ = listxattr(src, &names, size, XATTR_NOFOLLOW)
+                for raw in names.split(separator: 0) {
+                    let name = String(decoding: raw.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+                    guard !skip.contains(name) else { continue }
+                    let n = getxattr(src, name, nil, 0, 0, XATTR_NOFOLLOW)
+                    guard n >= 0 else { continue }
+                    var value = [UInt8](repeating: 0, count: n)
+                    _ = getxattr(src, name, &value, n, 0, XATTR_NOFOLLOW)
+                    _ = setxattr(dst, name, value, n, 0, XATTR_NOFOLLOW)
+                }
+            }
+        }
+        if let a = try? FileManager.default.attributesOfItem(atPath: src) {
+            var keep: [FileAttributeKey: Any] = [:]
+            keep[.creationDate] = a[.creationDate]
+            keep[.modificationDate] = a[.modificationDate]
+            try? FileManager.default.setAttributes(keep, ofItemAtPath: dst)
+        }
+    }
+
     /// The latest sign of use: opened, changed, created, or put in its folder.
     public static func lastUsed(_ path: String, _ st: stat, trustAdded: Bool) -> Date {
         var t = max(seconds(st.st_mtimespec), seconds(st.st_atimespec), seconds(st.st_birthtimespec))

@@ -1,3 +1,6 @@
+import ImageIO
+import AppKit
+import AVFoundation
 import CoreGraphics
 import Foundation
 import SpaceKeeperCore
@@ -602,6 +605,132 @@ withTrash.trash = (50_000_000, 3)
 let tm = withTrash.build()
 check(tm.children.contains { $0.isTrash && $0.bytes == 50_000_000 } && tm.bytes == map.bytes + 50_000_000 && addsUp(tm),
       "what SpaceKeeper has in the Trash is its own box in the home folder")
+
+part("Make files smaller")
+if Photos.available {
+    let h9 = newHome()
+    Media.fill(h9)
+    let p9 = Place(home: h9.root, real: false)
+    let s9 = Scanner(place: p9, settings: Preferences(), trustAdded: false)
+    _ = s9.run()
+    let names = Set(s9.shrinkable.map { ($0.path as NSString).lastPathComponent })
+    check(names == ["Holiday 2025.mov", "Already small.mov", "Interview.wav", "Field notes.png", "server-export.log"],
+          "the scan finds files that could be smaller, and none in projects, Library or a Photos library: \(names.sorted())")
+    var items: [ShrinkItem] = []
+    for c in s9.shrinkable { if let i = await Shrinker.inspect(c) { items.append(i) } }
+    let byName = Dictionary(items.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+    check(byName["Already small.mov"] == nil, "a 1080p video already in HEVC is not offered")
+    check(byName["Holiday 2025.mov"]?.detail.hasPrefix("H.264 · 1920 × 1080") == true, "the video's format is read: \(byName["Holiday 2025.mov"]?.detail ?? "-")")
+    check(byName["Interview.wav"]?.levels == [.best, .smaller] && byName["server-export.log"]?.detail.contains("packs to") == true,
+          "sound gets lossless and smaller choices; other files a packing estimate")
+    let untouched = s9.shrinkable.allSatisfy { c in Files.info(c.path).map { Files.seconds($0.st_atimespec) == Files.seconds(c.st.st_atimespec) } ?? false }
+    check(untouched, "looking at the files does not count as opening them")
+
+    for i in items {
+        do {
+            let pv = try await Shrinker.preview(i, level: .best)
+            check(pv.estimate > 0 && pv.estimate < i.bytes * 9 / 10, "the \(i.kind) preview shows a real saving: \(sizeText(i.bytes)) to about \(sizeText(pv.estimate))")
+            switch i.kind {
+            case .video, .picture:
+                print("    \(i.kind) preview match:", String(format: "%.3f", pv.match ?? 0), "size", sizeText(i.bytes), "to about", sizeText(pv.estimate))
+                let fr = pv.frames.map { "\($0.0.width)x\($0.0.height) a\($0.0.alphaInfo.rawValue) vs \($0.1.width)x\($0.1.height) a\($0.1.alphaInfo.rawValue)" } ?? "no frames"
+                check((pv.match ?? 0) >= Shrinker.minMatch && pv.frames != nil, "the \(i.kind) preview looks the same: match \(pv.match ?? 0), \(fr), \(i.path.dropFirst(h9.root.count))")
+            case .audio, .file: check(pv.exact, "the \(i.kind) preview loses nothing")
+            }
+        } catch { check(false, "the \(i.kind) preview works: \(error.localizedDescription)") }
+    }
+    if let wav = byName["Interview.wav"], let aac = try? await Shrinker.preview(wav, level: .smaller) {
+        check(!aac.exact && aac.estimate < wav.bytes / 4, "AAC is much smaller and is not called lossless: about \(sizeText(aac.estimate))")
+    } else { check(false, "the AAC preview works") }
+    let stillUntouched = s9.shrinkable.allSatisfy { c in Files.info(c.path).map { Stamp($0) == Stamp(c.st) && Files.seconds($0.st_atimespec) == Files.seconds(c.st.st_atimespec) } ?? false }
+    check(stillUntouched, "previews change nothing about the originals")
+
+    // The picture match must still catch copies that really are worse.
+    let sharp = NSTemporaryDirectory() + "spacekeeper-sharp.png"
+    Photos.write(Photos.sample("Animals/Owl.heic"), sharp)
+    if let a = Similar.image(sharp, 100_000) {
+        func redraw(_ img: CGImage, scale: Double) -> CGImage {
+            let w = max(1, Int(Double(img.width) * scale)), h = max(1, Int(Double(img.height) * scale))
+            let small = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            small.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let big = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            big.interpolationQuality = .low
+            big.draw(small.makeImage()!, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            return big.makeImage()!
+        }
+        let blocky = NSTemporaryDirectory() + "spacekeeper-blocky.jpg"
+        let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: blocky) as CFURL, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, a, [kCGImageDestinationLossyCompressionQuality: 0.05] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        let bad = Similar.image(blocky, 100_000)!
+        let small = redraw(a, scale: 0.15)
+        try? FileManager.default.removeItem(atPath: blocky)
+        try? FileManager.default.removeItem(atPath: sharp)
+        let scores = [Shrinker.quality(a, bad, video: false), Shrinker.quality(a, small, video: false),
+                      Shrinker.quality(a, bad, video: true), Shrinker.quality(a, small, video: true)]
+        print("    bad copies: picture blocky, shrunk; video frame blocky, shrunk:", scores.map { String(format: "%.2f", $0) })
+        check(scores.allSatisfy { $0 < Shrinker.minMatch },
+              "blocky and shrunken copies fail the match, as pictures and as video frames: \(scores.map { String(format: "%.2f", $0) })")
+    }
+
+    // A file that changed after the scan is left alone.
+    if var png = byName["Field notes.png"] {
+        let fh = FileHandle(forWritingAtPath: png.path)!
+        fh.seekToEndOfFile(); fh.write(Data([0])); try? fh.close()
+        do { _ = try await Shrinker.shrink(png, level: .best, place: p9); check(false, "a changed file is refused") }
+        catch { check(error.localizedDescription.contains("changed"), "a file changed after the scan is left alone: \(error.localizedDescription)") }
+        png.stamp = Stamp(Files.info(png.path)!)
+        png.bytes = Files.measure(png.path).bytes
+        items = items.map { $0.name == png.name ? png : $0 }
+    }
+
+    var done: [String: ShrinkDone] = [:]
+    for i in items {
+        let mtime = Files.info(i.path).map { Files.seconds($0.st_mtimespec) } ?? 0
+        do {
+            let d = try await Shrinker.shrink(i, level: .best, place: p9)
+            done[i.name] = d
+            check(Files.info(d.moved.trashPath) != nil && d.moved.item.kind == .shrunk, "the original \(i.name) is in the Trash, ready to put back")
+            check(d.newBytes < i.bytes && Files.info(d.newPath).map { abs(Files.seconds($0.st_mtimespec) - mtime) < 0.01 } == true,
+                  "the smaller \(i.kind) takes its place with the same date: \(sizeText(i.bytes)) to \(sizeText(d.newBytes))")
+        } catch { check(false, "shrinking \(i.name) works: \(error.localizedDescription)") }
+    }
+    if let v = done["Holiday 2025.mov"] {
+        let a = AVURLAsset(url: URL(fileURLWithPath: v.newPath))
+        let codec = try? await a.loadTracks(withMediaType: .video).first?.load(.formatDescriptions).first.map(CMFormatDescriptionGetMediaSubType)
+        let len = try? await a.load(.duration).seconds
+        check(codec == kCMVideoCodecType_HEVC && abs((len ?? 0) - 8) < 0.2 && v.newPath == byName["Holiday 2025.mov"]?.path,
+              "the video is HEVC, as long as before, under the same name")
+    }
+    if let w = done["Interview.wav"] {
+        let a = try? AVAudioFile(forReading: URL(fileURLWithPath: w.moved.trashPath)), b = try? AVAudioFile(forReading: URL(fileURLWithPath: w.newPath))
+        check(w.newPath.hasSuffix("Interview.m4a") && a != nil && a?.length == b?.length && Shrinker.sameSound(w.moved.trashPath, w.newPath),
+              "the lossless sound has exactly the same samples")
+    }
+    if let pdone = done["Field notes.png"], let a = Similar.image(pdone.moved.trashPath, 100_000), let b = Similar.image(pdone.newPath, 100_000) {
+        check(pdone.newPath.hasSuffix(".heic") && a.width == b.width && Shrinker.quality(a, b, video: false) >= Shrinker.minMatch, "the picture is HEIC, the same size, and looks the same")
+    }
+    if let l = done["server-export.log"], let st = Files.info(l.newPath) {
+        check(st.st_flags & UInt32(UF_COMPRESSED) != 0 && Files.fullHash(l.newPath) == Files.fullHash(l.moved.trashPath) && st.st_size == l.moved.item.stamp.size,
+              "the packed file reads back byte for byte the same")
+    }
+    // Putting an original back removes the smaller copy, but not one changed since.
+    if let w = done["Interview.wav"] {
+        let fh = FileHandle(forWritingAtPath: w.newPath)!
+        fh.seekToEndOfFile(); fh.write(Data([0])); try? fh.close()
+        check(Shrinker.undo(w.moved, place: p9) != nil && Files.info(w.newPath) != nil, "a smaller copy changed since is not removed")
+    }
+    if let v = done["Holiday 2025.mov"] {
+        check(Shrinker.undo(v.moved, place: p9) == nil, "putting the original video back works")
+        check(Files.info(v.newPath).map { Stamp($0) == v.moved.item.stamp } == true && Files.info(v.moved.trashPath) == nil, "the original is back where it was")
+    }
+    let g9 = Guard(p9)
+    for rel in ["Library/Logs/SomeApp/huge.log", "Pictures/Photos Library.photoslibrary/resources/notes.log", "Documents/vault.kdbx", "Movies"] {
+        check(g9.refusal(h9.p(rel), kind: .shrunk) != nil, "\(rel) is never shrunk")
+    }
+} else { check(false, "macOS's sample pictures are here") }
 
 part("The Ask box, without the AI")
 let raw = MapQuery.parse("kinds=videos; min_mb=; max_mb=10000; older_days=30; newer_days=; name=movies; folder=")!

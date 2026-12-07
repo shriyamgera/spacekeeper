@@ -31,6 +31,8 @@ public final class Scanner {
     var photos: [Candidate] = []
     /// Tool versions that projects ask for, such as "18" from an .nvmrc file.
     var pins: [String: Set<String>] = [:]
+    /// Files that could be made smaller. Looked at closely after the scan.
+    public private(set) var shrinkable: [ShrinkCandidate] = []
     /// Folders already listed as leftovers of a removed app.
     var orphanPaths: Set<String> = []
     /// What System Data is made of. Filled at the end of a scan.
@@ -259,6 +261,9 @@ public final class Scanner {
         }
         if !inProject && e.st.st_size >= 20_000 && Similar.types.contains(ext) {
             photos.append(Candidate(path: path, st: e.st))
+        }
+        if !inProject, let k = Shrinker.kind(of: e.name, size: e.st.st_size, flags: e.st.st_flags) {
+            shrinkable.append(ShrinkCandidate(path: path, st: e.st, kind: k))
         }
         guard e.bytesOnDisk >= 5_000_000 else { return }
 

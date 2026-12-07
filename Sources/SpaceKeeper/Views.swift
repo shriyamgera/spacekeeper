@@ -50,6 +50,7 @@ extension Kind {
         case .bigUnused: .indigo
         case .app: .pink
         case .lookOnly: .gray
+        case .shrunk: .green
         }
     }
 }
@@ -129,7 +130,7 @@ struct Sidebar: View {
             }
             .tag(Page.system)
             Section("Found") {
-                ForEach(Kind.allCases, id: \.self) { k in
+                ForEach(Kind.pages, id: \.self) { k in
                     HStack {
                         Label { Text(k.title) } icon: { Image(systemName: k.symbol).foregroundStyle(k.color) }
                         Spacer(minLength: 4)
@@ -259,7 +260,7 @@ struct Overview: View {
             }
         }
         .card()
-        let kinds = Kind.allCases.filter { !model.items($0).isEmpty }
+        let kinds = Kind.pages.filter { !model.items($0).isEmpty }
         if !kinds.isEmpty {
             VStack(spacing: 0) {
                 ForEach(kinds, id: \.self) { k in
