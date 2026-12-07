@@ -104,6 +104,8 @@ swift run spacekeeper-check advice        # scores the AI on made-up names
 swift run spacekeeper-check folders       # scores the AI on folder names
 swift run spacekeeper-check queries       # scores the Ask box
 swift run spacekeeper-check map-bench X   # times the space map on folder X
+swift run spacekeeper-check make-photo-home X 240 120   # made-up photos and screenshots, then:
+swift run spacekeeper-check scan-bench X  # memory after each step of a scan
 swift run spacekeeper-check make-home X   # makes a made-up home to try the app on:
 open -n SpaceKeeper.app --args --home X   # (give the full path of X)
 ```

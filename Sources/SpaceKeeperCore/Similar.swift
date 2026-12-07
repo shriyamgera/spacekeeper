@@ -38,7 +38,9 @@ public struct Similar {
         var done = 0
         DispatchQueue.concurrentPerform(iterations: pics.count) { i in
             if scanner.stop() { return }
-            Self.look(pics[i])
+            // Image work leaves memory for macOS to free later in batches. The scan is one long job, so
+            // without this every decoded picture would stay in memory until the scan ends.
+            autoreleasepool { Self.look(pics[i]) }
             lock.withLock {
                 done += 1
                 if done % 100 == 0 { scanner.stage("Comparing photos: \(done.formatted()) of \(pics.count.formatted())") }
@@ -152,7 +154,9 @@ public struct Similar {
     }
 
     /// The words in a picture, read on this Mac.
-    static func words(_ path: String) -> Set<String> {
+    static func words(_ path: String) -> Set<String> { autoreleasepool { readWords(path) } }
+
+    private static func readWords(_ path: String) -> Set<String> {
         guard let img = image(path, 1600) else { return [] }
         let r = VNRecognizeTextRequest()
         r.recognitionLevel = .accurate
@@ -170,7 +174,9 @@ public struct Similar {
         return Double(a.intersection(b).count) / Double(max(a.union(b).count, 1)) >= 0.9
     }
 
-    static func beauty(_ path: String) -> Float {
+    static func beauty(_ path: String) -> Float { autoreleasepool { rate(path) } }
+
+    private static func rate(_ path: String) -> Float {
         guard let img = image(path, 512) else { return 0 }
         let r = VNCalculateImageAestheticsScoresRequest()
         try? VNImageRequestHandler(cgImage: img).perform([r])

@@ -22,6 +22,50 @@ if args.count == 2 && args[1] == "advice" {
     exit(0)
 }
 
+/// Memory now and at its highest so far, as macOS counts it for this app.
+func memory() -> (now: Int, peak: Int) {
+    var r = rusage_info_v4()
+    let ok = withUnsafeMutablePointer(to: &r) { p in
+        p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+    }
+    return ok == 0 ? (Int(r.ri_phys_footprint >> 20), Int(r.ri_lifetime_max_phys_footprint >> 20)) : (0, 0)
+}
+
+if args.count == 5 && args[1] == "make-photo-home" {
+    Photos.many(args[2], photos: Int(args[3]) ?? 0, shots: Int(args[4]) ?? 0)
+    print("Made-up photos at \(args[2])")
+    exit(0)
+}
+
+// Runs a whole scan and the space map on a made-up home, and prints memory after each step.
+if args.count == 3 && args[1] == "scan-bench" {
+    let place = Place(home: args[2], real: false)
+    let start = Date()
+    var last = "Starting"
+    func line(_ what: String) {
+        let m = memory()
+        print(String(format: "%6.1f s  %5d MB now  %5d MB peak  ", Date().timeIntervalSince(start), m.now, m.peak) + what)
+    }
+    let scanner = Scanner(place: place, settings: Preferences(), trustAdded: false, report: { p in
+        let stage = p.stage.hasPrefix("Comparing photos:") ? "Comparing photos" : p.stage
+        if stage != last { line("after: " + last); last = stage }
+    })
+    let found = scanner.run()
+    line("scan done, \(found.count) found")
+    let map = MapBuilder(place: place).build()
+    line("map done, \(map.files) files")
+    // The per-file questions the scan asks macOS: last use, iCloud, shared blocks.
+    var paths: [(String, stat)] = []
+    for dir in ["Pictures/Bench", "Desktop"] {
+        for e in Files.list(args[2] + "/" + dir) where e.isFile { paths.append((args[2] + "/" + dir + "/" + e.name, e.st)) }
+    }
+    for _ in 0..<40 { for (p, st) in paths { _ = Files.lastUsed(p, st, trustAdded: true); _ = Files.inCloud(p); _ = Files.sharing(p) } }
+    line("after \(paths.count * 40) per-file questions, memory not freed")
+    for _ in 0..<40 { for (p, st) in paths { autoreleasepool { _ = Files.lastUsed(p, st, trustAdded: true); _ = Files.inCloud(p); _ = Files.sharing(p) } } }
+    line("after \(paths.count * 40) more, freed after each file as the scan does")
+    exit(0)
+}
+
 if args.count == 3 && args[1] == "map-bench" {
     let t = Date()
     let m = MapBuilder(place: Place(home: args[2], real: false)).build()

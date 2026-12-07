@@ -63,24 +63,25 @@ public final class Scanner {
 
     public func run() -> [Finding] {
         runThread = Thread.current
+        // The scan is one long job, so memory macOS frees in batches would wait for the end. Each step
+        // empties it when done; the photo step also does it after every picture.
         stage("Looking for leftovers of removed apps")
-        scanOrphans()
+        autoreleasepool { scanOrphans() }
         stage("Looking at caches and logs")
-        scanCaches()
+        autoreleasepool { scanCaches() }
         stage("Looking at your folders")
-        walk(place.home, depth: 0, inProject: false)
+        autoreleasepool { walk(place.home, depth: 0, inProject: false) }
         stage("Comparing files that could be duplicates")
-        Duplicates(scanner: self).find()
+        autoreleasepool { Duplicates(scanner: self).find() }
         stage("Comparing photos")
-        if !stop() { Similar(scanner: self).find() }
-        scanTools()
+        if !stop() { autoreleasepool { Similar(scanner: self).find() } }
+        autoreleasepool { scanTools() }
         stage("Looking at apps")
-        scanApps()
+        autoreleasepool { scanApps() }
         stage("Looking at large app folders")
-        scanLookOnly()
-        scanMachines()
+        autoreleasepool { scanLookOnly(); scanMachines() }
         stage("Measuring System Data")
-        if !stop() { system = SystemData.measure(place, stop: stop, tick: { self.tick($0) }) }
+        if !stop() { system = autoreleasepool { SystemData.measure(place, stop: stop, tick: { self.tick($0) }) } }
         stage("Done")
         return findings.values.sorted { ($0.bytes, $1.path) > ($1.bytes, $0.path) }
     }
@@ -242,7 +243,8 @@ public final class Scanner {
                 walk(path, depth: depth + 1, inProject: project)
             } else if e.isFile {
                 if let tool = Tools.pinFiles[e.name] { notePin(path, tool: tool) }
-                file(path, e, siblings: entries, inProject: project)
+                // Asking macOS about a file (last use, iCloud) leaves a little memory behind each time.
+                autoreleasepool { file(path, e, siblings: entries, inProject: project) }
             }
         }
     }

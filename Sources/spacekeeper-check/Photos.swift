@@ -43,6 +43,29 @@ enum Photos {
         return CIImage(bitmapImageRep: rep)!
     }
 
+    /// Many different photos and screenshots, for measuring memory. Photos are crops of macOS's samples;
+    /// screenshots are invoices with different text, which look alike to the image AI so their text gets read.
+    static func many(_ root: String, photos: Int, shots: Int) {
+        let all = (try? FileManager.default.subpathsOfDirectory(atPath: samples))?.filter { $0.hasSuffix(".heic") }.sorted() ?? []
+        let pics = all.map(sample)
+        for i in 0..<photos where !pics.isEmpty {
+            let src = pics[i % pics.count]
+            let e = src.extent
+            // A different crop and exposure each time, scaled to a phone-sized picture.
+            let f = 0.6 + Double(i / pics.count % 4) * 0.1
+            let crop = CGRect(x: e.minX + e.width * (1 - f) * 0.5, y: e.minY + e.height * (1 - f) * Double(i % 3) * 0.25, width: e.width * f, height: e.height * f)
+            let scale = 2000 / crop.width
+            let img = src.cropped(to: crop).transformed(by: .init(translationX: -crop.minX, y: -crop.minY))
+                .applyingFilter("CIExposureAdjust", parameters: ["inputEV": Double(i % 5) * 0.3 - 0.6])
+                .transformed(by: .init(scaleX: scale, y: scale))
+            write(img, root + "/Pictures/Bench/IMG_\(1000 + i).jpg", quality: 0.7)
+        }
+        for i in 0..<shots {
+            write(screenshot(["Invoice \(2000 + i)", "Customer: Shop \(i % 17)", "Total: \(1000 + i * 37)", "Status: \(i % 2 == 0 ? "Paid" : "Due")"]),
+                  root + "/Desktop/Screenshot 2026-11-02 at 10.\(String(format: "%02d.%02d", i / 60, i % 60)).png")
+        }
+    }
+
     static func fill(_ h: MadeUpHome) {
         guard available else { return }
         let eagle = sample("Animals/Eagle.heic"), owl = sample("Animals/Owl.heic"), parrot = sample("Animals/Parrot.heic")
