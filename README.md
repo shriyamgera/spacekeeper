@@ -28,7 +28,7 @@ mv SpaceKeeper.app /Applications/
 4. The space comes back when you press **Delete all for good** in Trash history. Until then you can put anything back.
 
 Say how much you need ("I need 10 GB") and it ticks the gentlest choices that reach it.
-For upkeep, open Settings (Cmd+comma) and switch on **Check once a day**.
+For upkeep, open Settings (Cmd+comma) and switch on **Check once a day**, or use the menu bar (below).
 
 ## What it finds
 
@@ -73,6 +73,37 @@ On 10 questions never used to build it, 9 came out exactly right; the miss ("scr
 names inside, and any answer with a number in it is thrown away: in testing it attached sizes to the wrong things.
 
 The map counts each file once, even when it has two names (hard links), and groups things under 2 MB as "small items".
+
+## Make files smaller
+
+The **Shrink files** page lists files that could take less space, with what macOS has built in:
+
+| Kind | What happens | What is lost |
+|---|---|---|
+| Videos (H.264, ProRes and other older formats) | Saved again as HEVC, at the same size of picture. 4K can also go to 1080p | Very little: each copy must keep a picture match of 0.95 |
+| Uncompressed sound (WAV, AIFF) | Apple Lossless, or AAC at 256 kbit/s | Lossless: nothing, every sample matches. AAC: a little |
+| Big pictures (PNG, TIFF, BMP, large JPEG) | Saved again as HEIC, keeping the date, place and camera details | Very little: each copy must keep a picture match of 0.95 |
+| Other files (logs, CSV, JSON, text, STL, G-code and similar) | Packed by macOS's own file compression | Nothing: the file reads back byte for byte the same and opens as usual |
+
+Pick a file and press **Make a preview** first. It makes a short sample both ways, shows the original and the smaller copy
+side by side (and plays them in turn for video and sound), and estimates the size of the whole file. Your file is not changed.
+
+**Picture match** is SSIM (structural similarity), 1 meaning identical, measured over the parts of the picture with detail.
+Pictures are compared close to full size; video frames at screen size. On made-up test files an HEVC copy of a grainy
+video scored 0.988 and a HEIC copy of a PNG 0.998, while a very blocky copy scored 0.78 and a copy shrunk to 15% scored 0.46.
+
+Every smaller copy is checked before it replaces anything: its length, its picture match at three points (video), every
+sample (lossless sound) or every byte (packed files). If it fails, or saves less than 10%, the original stays. Otherwise the
+original goes to the Trash and the copy takes its place, with the same dates. **Put back** in Trash history brings the
+original back and removes the copy, unless the copy was changed since. Files in projects, Library, iCloud Drive and photo
+libraries are never offered. Looking at files does not count as opening them: SpaceKeeper puts back their last-opened time.
+
+## Menu bar
+
+Free space sits in the menu bar, with a warning sign below the level you set (15 GB unless you change it). Click it to see
+what is safe to clear, then **Clear safe things**: they go to the Trash, checked again first as always. A second click,
+**Free it now**, deletes just those for good. Closing the window keeps the menu bar; Settings can start SpaceKeeper there
+when you log in. A desktop widget would need Xcode to build, so there is none.
 
 ## Who decides
 

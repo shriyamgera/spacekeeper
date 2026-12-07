@@ -4,7 +4,7 @@ import SwiftUI
 import SpaceKeeperCore
 
 enum Page: Hashable {
-    case overview, map, system, kind(Kind), history
+    case overview, map, system, shrink, kind(Kind), history
 }
 
 /// Hands a copy of the map from the drawing thread to the screen. The copy is new and the drawing
@@ -75,6 +75,25 @@ final class AppModel: ObservableObject {
     /// `bytes` is what the Trash box grew by.
     private var takenOff: [String: (node: MapNode?, shrunk: MapNode?, bytes: Int64)] = [:]
 
+    // MARK: Shrinking state
+    enum PreviewState { case making, ready(ShrinkPreview), failed(String) }
+    @Published var shrinkItems: [ShrinkItem] = []
+    @Published var shrinkLooking = false
+    @Published var shrinkTicked: Set<String> = []
+    @Published var shrinkFocus: String?
+    @Published var shrinkLevels: [String: ShrinkLevel] = [:]
+    @Published var previews: [String: PreviewState] = [:]
+    @Published var shrinking: (done: Int, total: Int, name: String)?
+    var shrinkStop = StopFlag()
+    /// Map boxes changed by shrinking, by history item, so a put-back can undo the change.
+    var shrunkBoxes: [UUID: (old: MapNode?, new: MapNode?, holder: MapNode?, delta: Int64)] = [:]
+
+    // MARK: Menu bar state
+    /// What the menu bar just moved to the Trash, so it can offer to free it.
+    @Published var menuCleared: [Moved] = []
+    private var lowWarned: Date?
+    weak static var shared: AppModel?
+
     init(_ place: Place) {
         self.place = place
         store = Store(place)
@@ -85,7 +104,24 @@ final class AppModel: ObservableObject {
         history = store.history
         // The app may have been moved since the daily check was switched on.
         if settings.dailyCheck { notice = Daily.sync(on: true, place: place) }
+        if settings.openAtLogin { _ = Daily.syncLogin(on: true, place: place) }
+        Self.shared = self
+        // Free space for the menu bar, once a minute.
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkSpace() }
+        }
     }
+
+    /// Reads free space again, and warns once a day in the menu bar's name when it runs low.
+    func checkSpace() {
+        space = Disk.space(place.home)
+        guard place.real, settings.menuBar, low, lowWarned.map({ Date().timeIntervalSince($0) > 86400 }) ?? true else { return }
+        lowWarned = Date()
+        let safe = menuSafe.reduce(0) { $0 + $1.bytes }
+        Daily.notify("Only \(sizeText(space.free)) free." + (safe > 0 ? " \(sizeText(safe)) can be cleared safely from the menu bar." : ""))
+    }
+
+    var low: Bool { space.free < Int64(settings.lowSpaceGB) * 1_000_000_000 }
 
     // MARK: Numbers
 
@@ -315,9 +351,10 @@ final class AppModel: ObservableObject {
             }
             let found = scanner.run()
             let system = scanner.system
+            let shrinkable = scanner.shrinkable
             await MainActor.run { self.progress.stage = "Drawing the space map" }
             let map = await drawing.value
-            await MainActor.run { self.finish(found, system, map, stopped: flag.isSet) }
+            await MainActor.run { self.finish(found, system, map, shrinkable, stopped: flag.isSet) }
         }
     }
 
@@ -344,7 +381,7 @@ final class AppModel: ObservableObject {
         findMatches()
     }
 
-    private func finish(_ found: [Finding], _ system: [SystemPart], _ map: MapNode?, stopped: Bool) {
+    private func finish(_ found: [Finding], _ system: [SystemPart], _ map: MapNode?, _ shrinkable: [ShrinkCandidate], stopped: Bool) {
         scanning = false
         progress = .init()
         let before = beforeScan
@@ -361,8 +398,11 @@ final class AppModel: ObservableObject {
             return
         }
         takenOff = [:]
+        shrunkBoxes = [:]
         setMap(map, follow: true)
         findings = store.scored(found)
+        store.lastFindings = findings
+        lookAtShrinkable(shrinkable)
         self.system = system
         findMatches()
         ticked = Planner.ticked(findings)
@@ -426,6 +466,7 @@ final class AppModel: ObservableObject {
         mapMoved(out.moved.map(\.item))
         let gone = Set(out.moved.map(\.item.id))
         findings = store.scored(findings.filter { !gone.contains($0.id) })
+        store.lastFindings = store.lastFindings.filter { !gone.contains($0.id) }
         ticked.subtract(gone)
         if let f = focused, gone.contains(f) { focused = nil }
         if out.refused.isEmpty {
@@ -439,6 +480,18 @@ final class AppModel: ObservableObject {
     }
 
     func putBack(_ m: Moved) {
+        if m.item.kind == .shrunk {
+            if let why = Shrinker.undo(m, place: place) {
+                notice = why
+            } else {
+                setState(m, .putBack)
+                mapUnshrunk(m)
+                notice = "The original of \((m.item.keeper as NSString?)?.lastPathComponent ?? m.item.name) is back, and the smaller copy is gone."
+            }
+            store.refreshHistory()
+            history = store.history
+            return
+        }
         if let why = Trash(place).putBack(m) {
             notice = why
             store.refreshHistory()
@@ -569,6 +622,87 @@ final class AppModel: ObservableObject {
         if t.bytes <= 0 { t.takeOff() } else { t.reorder() }
     }
 
+    /// A file was made smaller: its box shrinks, or makes way for one with the new name, and the
+    /// original's space moves to the Trash box until it is deleted for good.
+    func mapShrunk(_ d: ShrinkDone, from item: ShrinkItem) {
+        guard map != nil else { return }
+        var r: (old: MapNode?, new: MapNode?, holder: MapNode?, delta: Int64) = (nil, nil, nil, 0)
+        if let n = nodeByPath[item.path], let parent = n.parent {
+            if d.newPath == item.path {
+                r.holder = n
+                r.delta = d.newBytes - n.bytes
+            } else {
+                n.takeOff()
+                forgetBoxes(under: n)
+                let b = MapNode.box((d.newPath as NSString).lastPathComponent, dir: false, bytes: d.newBytes, files: 1)
+                parent.insert(b)
+                nodeByPath[d.newPath] = b
+                if mapPick === n { mapPick = b }
+                r.old = n
+                r.new = b
+            }
+        } else if let h = holder(item.path) {
+            r.holder = h
+            r.delta = d.newBytes - d.oldBytes
+        }
+        if let h = r.holder {
+            h.grow(by: r.delta)
+            h.reorder()
+        }
+        shrunkBoxes[d.moved.id] = r
+        if let t = trashBox(make: true) {
+            t.grow(by: d.oldBytes, files: 1)
+            t.reorder()
+        }
+        mapChanged()
+    }
+
+    /// An original came back: the map goes back to how it was before the file was shrunk.
+    func mapUnshrunk(_ m: Moved) {
+        guard map != nil, let r = shrunkBoxes.removeValue(forKey: m.id) else { return }
+        if let new = r.new, let old = r.old {
+            new.takeOff()
+            forgetBoxes(under: new)
+            old.putBack()
+            old.walk { x in if let p = x.path { nodeByPath[p] = x } }
+        } else if let h = r.holder {
+            h.grow(by: -r.delta)
+            h.reorder()
+        }
+        if let t = trashBox(make: false) { shrinkTrash(t, by: m.item.bytes, files: 1) }
+        mapChanged()
+    }
+
+    // MARK: Menu bar
+
+    /// Safe things to clear: from this scan, or from the last one before it.
+    var menuSafe: [Finding] {
+        (scanned ? findings : store.lastFindings).filter { $0.safety == .safe && $0.kind != .lookOnly && $0.kind != .shrunk && !store.kept.contains($0.path) }
+    }
+
+    /// Moves every safe thing to the Trash. Each is checked again first, as always.
+    func clearSafe() {
+        let items = menuSafe
+        guard !items.isEmpty, working == nil, !scanning else { return }
+        working = "Moving \(count(items.count)) to the Trash"
+        let (place, kept) = (place, store.kept)
+        Task.detached(priority: .userInitiated) {
+            let out = Trash(place).move(items, kept: kept)
+            await MainActor.run {
+                self.moved(out)
+                self.menuCleared = out.moved
+            }
+        }
+    }
+
+    /// Deletes for good what the menu bar just moved to the Trash, and nothing else.
+    func freeCleared() {
+        let ids = Set(menuCleared.map(\.id))
+        let items = history.filter { ids.contains($0.id) && $0.state == .inTrash }
+        menuCleared = []
+        if !items.isEmpty { deleteForGood(items) }
+    }
+
     /// The map was changed in place, so its numbers and picture are worked out again.
     private func mapChanged() {
         summaries = [:]
@@ -599,7 +733,17 @@ final class AppModel: ObservableObject {
     }
 
     func saveSettings(_ new: Preferences) {
+        // SwiftUI can hand back the same value; saving it would redraw everything, again and again.
+        guard new != settings else { return }
         let dailyChanged = new.dailyCheck != settings.dailyCheck
+        if new.openAtLogin != settings.openAtLogin, let why = Daily.syncLogin(on: new.openAtLogin, place: place) {
+            notice = why
+            var n = new
+            n.openAtLogin = false
+            settings = n
+            store.settings = n
+            return
+        }
         settings = new
         store.settings = new
         if dailyChanged {

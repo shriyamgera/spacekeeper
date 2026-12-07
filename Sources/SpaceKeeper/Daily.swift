@@ -37,6 +37,29 @@ enum Daily {
         return install(label, plist, [exe, "--daily"])
     }
 
+    /// Starting in the menu bar at login, from its own small file in ~/Library/LaunchAgents.
+    static let loginLabel = "local.spacekeeper.menubar"
+    static var loginPlist: String { NSHomeDirectory() + "/Library/LaunchAgents/\(loginLabel).plist" }
+
+    static func syncLogin(on: Bool, place: Place) -> String? {
+        guard place.real else { return nil }
+        guard on else {
+            remove(loginLabel, loginPlist)
+            return nil
+        }
+        guard let exe = Bundle.main.executablePath, Bundle.main.bundlePath.hasSuffix(".app") else {
+            return "Open SpaceKeeper from its app to start it at login."
+        }
+        // Written for next time only: loading it now would start a second copy straight away.
+        let job: [String: Any] = ["Label": loginLabel, "ProgramArguments": [exe, "--menu-bar"], "RunAtLoad": true,
+                                  "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua"]
+        do {
+            try FileManager.default.createDirectory(atPath: (loginPlist as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: URL(fileURLWithPath: loginPlist))
+        } catch { return error.localizedDescription }
+        return nil
+    }
+
     static func remove(_ label: String, _ plist: String) {
         run("/bin/launchctl", ["bootout", "gui/\(getuid())/\(label)"])
         try? FileManager.default.removeItem(atPath: plist)

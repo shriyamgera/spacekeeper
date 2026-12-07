@@ -12,6 +12,7 @@ if args.count == 3 && args[1] == "make-home" {
     h.fill()
     h.fillMore()
     Photos.fill(h)
+    Media.fill(h)
     print("Made-up home at \(h.root)")
     exit(0)
 }

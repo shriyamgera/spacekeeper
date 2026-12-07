@@ -157,6 +157,10 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var dailyCheck = false
     public var autoClean = false
     public var lowSpaceGB = 15
+    /// Free space and one-click clearing in the menu bar.
+    public var menuBar = true
+    /// Start in the menu bar when you log in.
+    public var openAtLogin = false
     public init() {}
 
     // Settings saved by an older version keep working when a field is added.
@@ -172,6 +176,8 @@ public struct Preferences: Codable, Equatable, Sendable {
         dailyCheck = try c.decodeIfPresent(Bool.self, forKey: .dailyCheck) ?? d.dailyCheck
         autoClean = try c.decodeIfPresent(Bool.self, forKey: .autoClean) ?? d.autoClean
         lowSpaceGB = try c.decodeIfPresent(Int.self, forKey: .lowSpaceGB) ?? d.lowSpaceGB
+        menuBar = try c.decodeIfPresent(Bool.self, forKey: .menuBar) ?? d.menuBar
+        openAtLogin = try c.decodeIfPresent(Bool.self, forKey: .openAtLogin) ?? d.openAtLogin
     }
 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 import SpaceKeeperCore
 
 struct SpaceKeeperApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel(place)
     var body: some Scene {
         Window("SpaceKeeper", id: "main") {
@@ -9,12 +10,25 @@ struct SpaceKeeperApp: App {
                 .task { if let out = value("--snapshot") { await Snapshot.take(model, to: out) } }
         }
         .defaultSize(width: 1120, height: 720)
+        .defaultLaunchBehavior(menuOnly ? .suppressed : .presented)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("Scan") { model.scan() }.keyboardShortcut("r").disabled(model.scanning)
             }
         }
         Settings { SettingsView().environmentObject(model) }
+        MenuBarExtra(isInserted: Binding(get: { model.settings.menuBar },
+                                         set: { on in
+                                             guard on != model.settings.menuBar else { return }
+                                             var s = model.settings
+                                             s.menuBar = on
+                                             model.saveSettings(s)
+                                         })) {
+            MenuPanel().environmentObject(model)
+        } label: {
+            MenuLabel(model: model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 
@@ -96,12 +110,13 @@ struct MainView: View {
                         case .overview: Overview()
                         case .system: SystemDataPage()
                         case .map: SpaceMapPage()
+                        case .shrink: ShrinkPage()
                         case .kind(let k): KindPage(kind: k).id(k)
                         case .history: HistoryPage()
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if !model.ticked.isEmpty && model.page != .history { ActionBar() }
+                    if !model.ticked.isEmpty && model.page != .history && model.page != .shrink { ActionBar() }
                 }
                 .frame(width: g.size.width, height: g.size.height, alignment: .top)
             }
@@ -112,6 +127,9 @@ struct MainView: View {
                 }
             }
         }
+        // With the menu bar on, closing the window leaves only the menu bar, without a Dock icon.
+        .onAppear { NSApp.setActivationPolicy(.regular) }
+        .onDisappear { if model.settings.menuBar { NSApp.setActivationPolicy(.accessory) } }
     }
 }
 
@@ -129,6 +147,17 @@ struct Sidebar: View {
                 }
             }
             .tag(Page.system)
+            Section("Make smaller") {
+                HStack {
+                    Label("Shrink files", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Spacer(minLength: 4)
+                    if model.shrinkLooking { ProgressView().controlSize(.mini) }
+                    else if !model.shrinkItems.isEmpty {
+                        Text(sizeText(model.saving(model.shrinkItems))).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .tag(Page.shrink)
+            }
             Section("Found") {
                 ForEach(Kind.pages, id: \.self) { k in
                     HStack {
@@ -817,15 +846,22 @@ struct SettingsView: View {
         Form {
             Section("Upkeep") {
                 Toggle("Check once a day", isOn: bind(\.dailyCheck))
-                Picker("Warn me when free space is under", selection: bind(\.lowSpaceGB)) {
-                    ForEach([5, 10, 15, 25, 50], id: \.self) { Text("\($0) GB").tag($0) }
-                }
-                .disabled(!model.settings.dailyCheck)
                 Toggle(isOn: bind(\.autoClean)) {
                     Text("Clear old caches by itself")
                     Text("Only safe caches that nothing has used for 14 days. They wait in the Trash for 7 days, then are deleted for good.")
                 }
                 .disabled(!model.settings.dailyCheck)
+            }
+            Section("Menu bar") {
+                Toggle(isOn: bind(\.menuBar)) {
+                    Text("Show free space in the menu bar")
+                    Text("With one click to clear safe things. Closing the window keeps it there.")
+                }
+                Toggle("Start in the menu bar when you log in", isOn: bind(\.openAtLogin)).disabled(!model.settings.menuBar)
+                Picker("Warn me when free space is under", selection: bind(\.lowSpaceGB)) {
+                    ForEach([5, 10, 15, 25, 50], id: \.self) { Text("\($0) GB").tag($0) }
+                }
+                .disabled(!model.settings.menuBar && !model.settings.dailyCheck)
             }
             Section("What to look for") {
                 Picker("Big files are over", selection: bind(\.bigMB)) {

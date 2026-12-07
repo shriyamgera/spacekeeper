@@ -17,7 +17,8 @@ enum Snapshot {
     /// True when the sidebar and page area are exactly as tall as the window, not pushed out of it.
     static func inPlace(_ w: NSWindow) -> Bool {
         func split(_ v: NSView) -> NSView? { v is NSSplitView ? v : v.subviews.lazy.compactMap(split).first }
-        guard let c = w.contentView, let s = split(c) else { return false }
+        // Only the main window has a sidebar; other windows, such as the menu panel, have nothing to check.
+        guard let c = w.contentView, let s = split(c) else { return w.identifier?.rawValue.contains("main") != true }
         let r = s.convert(s.bounds, to: nil)
         return abs(r.minY) < 1 && abs(r.height - w.frame.height) < 1
     }
@@ -78,6 +79,58 @@ enum Snapshot {
         print("Ask:", model.mapQuery.words, model.mapMatches.map(\.name), model.askNote ?? "")
         await save("2m-map-ask", main)
         model.clearQuery()
+
+        // Making files smaller: the list, a video preview, a picture preview, and one file made smaller.
+        while model.shrinkLooking { await wait(0.1) }
+        model.page = .shrink
+        print("Shrink:", model.shrinkItems.map { "\($0.name) \($0.detail)" })
+        func previewOf(_ name: String) async -> ShrinkItem? {
+            guard let i = model.shrinkItems.first(where: { $0.name == name }) else { return nil }
+            model.shrinkFocus = i.id
+            model.makePreview(i)
+            var left = 300
+            while case .making? = model.previewState(i), left > 0 { await wait(0.1); left -= 1 }
+            if case .ready(let p)? = model.previewState(i) { print("Preview \(name):", sizeText(i.bytes), "to about", sizeText(p.estimate), "match", p.match.map { String(format: "%.3f", $0) } ?? "-", p.exact ? "exact" : "") }
+            if case .failed(let why)? = model.previewState(i) { print("Preview \(name) failed:", why) }
+            return i
+        }
+        model.shrinkTicked = Set(model.shrinkItems.prefix(2).map(\.id))
+        await save("2s-shrink", main)
+        _ = await previewOf("Holiday 2025.mov")
+        await save("2s-shrink-video", main)
+        _ = await previewOf("Field notes.png")
+        await save("2s-shrink-picture", main)
+        _ = await previewOf("Interview.wav")
+        await save("2s-shrink-audio", main)
+        if let log = model.shrinkItems.first(where: { $0.kind == .file }) {
+            model.shrinkTicked = []
+            model.shrink([log])
+            while model.shrinking != nil { await wait(0.1) }
+            print("After shrinking \(log.name):", model.notice ?? "-")
+            model.page = .map
+            await save("2s-map-after-shrink", main)
+            if let m = model.history.last, m.item.kind == .shrunk { model.putBack(m); print("Put back:", model.notice ?? "-") }
+        }
+
+        // The menu bar panel, in a window of its own so it can be photographed.
+        let panel = NSWindow(contentRect: .init(x: 200, y: 200, width: 320, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
+        panel.contentView = NSHostingView(rootView: MenuPanel().environmentObject(model))
+        panel.setContentSize(panel.contentView!.fittingSize)
+        panel.orderFront(nil)
+        await save("12-menu", panel)
+        let before = model.history.count
+        model.clearSafe()
+        while model.working != nil { await wait(0.1) }
+        panel.setContentSize(panel.contentView!.fittingSize)
+        await save("12-menu-cleared", panel)
+        print("Menu cleared:", model.menuCleared.count, "items,", sizeText(model.menuCleared.reduce(0) { $0 + $1.item.bytes }))
+        for m in model.history.dropFirst(before) where m.state == .inTrash { model.putBack(m) }
+        model.menuCleared = []
+        panel.orderOut(nil)
+        // Put-backs do not return items to the lists, so scan again for the clearing pictures below.
+        model.scan()
+        while model.scanning { await wait(0.1) }
+
         model.page = .system
         await save("2b-system", main)
         if let first = model.system.first(where: { !$0.children.isEmpty })?.children.first {

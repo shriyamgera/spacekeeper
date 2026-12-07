@@ -10,6 +10,7 @@ guard Offline.lock() else {
     exit(1)
 }
 Offline.readQuietly()
+Shrinker.clearScratch()
 
 func value(_ flag: String) -> String? {
     let a = CommandLine.arguments
@@ -23,6 +24,9 @@ let place: Place = {
     defer { free(r) }
     return Place(home: String(cString: r), real: false)
 }()
+
+/// Started at login: only the menu bar, no window.
+let menuOnly = CommandLine.arguments.contains("--menu-bar")
 
 if CommandLine.arguments.contains("--daily") {
     Daily.run(place)

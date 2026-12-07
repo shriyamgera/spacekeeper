@@ -8,6 +8,9 @@ public final class Store {
     public var kept: Set<String> { didSet { save(kept.sorted(), "kept") } }
     public var history: [Moved] { didSet { save(history, "history") } }
     public var lastCheck: Date? { didSet { save([lastCheck], "last-check") } }
+    /// What the last scan found, so the menu bar can offer safe things before the next scan.
+    /// Every item is checked again before it moves.
+    public var lastFindings: [Finding] { didSet { save(lastFindings, "last-findings") } }
 
     public init(_ place: Place) {
         self.place = place
@@ -22,6 +25,7 @@ public final class Store {
         kept = Set(load("kept", [String].self) ?? [])
         history = load("history", [Moved].self) ?? []
         lastCheck = (load("last-check", [Date?].self) ?? []).first ?? nil
+        lastFindings = load("last-findings", [Finding].self) ?? []
     }
 
     private func save<T: Encodable>(_ value: T, _ name: String) {
