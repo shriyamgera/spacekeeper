@@ -3,3 +3,4 @@
 SpaceKeeper.app/
 *.xcodeproj
 .DS_Store
+*.dmg
