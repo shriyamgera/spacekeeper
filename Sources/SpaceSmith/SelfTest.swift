@@ -1,5 +1,5 @@
 import Foundation
-import SpaceKeeperCore
+import SpaceSmithCore
 
 /// Tries the parts that only macOS itself can prove: the real Trash and the daily job.
 /// It only touches one folder it makes for itself, and removes it again.
@@ -11,9 +11,9 @@ enum SelfTest {
             if !ok { bad += 1 }
         }
         let place = Place()
-        let path = place.home + "/Library/Caches/local.spacekeeper.test"
+        let path = place.home + "/Library/Caches/local.spacesmith.test"
         try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        try? Data(count: 100_000).write(to: URL(fileURLWithPath: path + "/made by SpaceKeeper"))
+        try? Data(count: 100_000).write(to: URL(fileURLWithPath: path + "/made by SpaceSmith"))
         guard let st = Files.info(path) else { print("FAILED   could not make the test folder"); exit(1) }
         let f = Finding(path: path, kind: .cache, safety: .safe, bytes: 100_000, lastUsed: nil, why: "", getBack: "", stamp: Stamp(st))
         let t = Trash(place)
@@ -23,7 +23,7 @@ enum SelfTest {
         if let m = one.moved.first {
             check(t.stillThere(m), "found again in the Trash")
             let why = t.putBack(m)
-            check(why == nil && Files.info(path + "/made by SpaceKeeper") != nil, "put back \(why ?? "")")
+            check(why == nil && Files.info(path + "/made by SpaceSmith") != nil, "put back \(why ?? "")")
         }
         let two = t.move([f])
         if let m = two.moved.first {
@@ -38,7 +38,7 @@ enum SelfTest {
             demo.settings.dailyCheck = true
             demo.settings.lowSpaceGB = 100_000
             demo.lastCheck = nil
-            let label = "local.spacekeeper.selftest", plist = home + "/selftest.plist"
+            let label = "local.spacesmith.selftest", plist = home + "/selftest.plist"
             let why = Daily.install(label, plist, [exe, "--daily", "--home", home])
             check(why == nil, "macOS accepts the daily job \(why ?? "")")
             check(Daily.run("/bin/launchctl", ["kickstart", "gui/\(getuid())/\(label)"]) == 0, "and starts it")

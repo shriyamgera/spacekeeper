@@ -57,7 +57,7 @@ public final class MapNode: Identifiable {
     public internal(set) var note = ""
     /// The box of small things grouped together inside a folder.
     public internal(set) var grouped = false
-    /// The box for what SpaceKeeper moved to the Trash.
+    /// The box for what SpaceSmith moved to the Trash.
     public internal(set) var isTrash = false
 
     init(_ name: String, dir: Bool, synthetic: Bool = false, base: String? = nil) {
@@ -140,13 +140,13 @@ public final class MapNode: Identifiable {
         }
     }
 
-    /// The box that stands for what SpaceKeeper moved to the Trash and has not deleted for good.
+    /// The box that stands for what SpaceSmith moved to the Trash and has not deleted for good.
     public static func trash(_ bytes: Int64, files: Int) -> MapNode {
         let n = MapNode("In the Trash", dir: false, synthetic: true)
         n.bytes = bytes
         n.files = files
         n.isTrash = true
-        n.note = "What you moved to the Trash with SpaceKeeper. It still takes space until you delete it for good in Trash history."
+        n.note = "What you moved to the Trash with SpaceSmith. It still takes space until you delete it for good in Trash history."
         return n
     }
 
@@ -174,7 +174,7 @@ public final class MapBuilder {
     let home: String
     /// One file with two names takes its space once.
     let linked = Linked()
-    /// What SpaceKeeper has in the Trash, shown as its own box in the home folder.
+    /// What SpaceSmith has in the Trash, shown as its own box in the home folder.
     public var trash: (bytes: Int64, files: Int) = (0, 0)
     /// Gets a copy of the map so far, a few times a second while it is drawn. Called on the drawing thread.
     public var live: ((MapNode) -> Void)?
@@ -228,7 +228,7 @@ public final class MapBuilder {
         let purge = Volumes.purgeable(home) ?? 0
         part("Space macOS frees by itself", purge, .system, "Time Machine copies kept on this Mac and other things macOS removes when it needs room.")
         let used = disk.total - disk.free
-        part("Other system files", used - named, .system, "Shared Library folders, other users and files macOS keeps for itself. SpaceKeeper does not look in here.")
+        part("Other system files", used - named, .system, "Shared Library folders, other users and files macOS keeps for itself. SpaceSmith does not look in here.")
         part("Free space", disk.free, .free, "Room left on the disk.")
         finish(root)
         return root
@@ -643,7 +643,7 @@ public enum FolderFacts {
         if old > 0 { plain += " \(sizeText(old)) has not changed for over a year." }
         if safe > 0 { plain += " \(sizeText(safe)) is safe to clear now." }
         if check > 0 { plain += " \(sizeText(check)) more could go after you check it." }
-        if safe + check == 0 { plain += " SpaceKeeper found nothing to clear here." }
+        if safe + check == 0 { plain += " SpaceSmith found nothing to clear here." }
         return (lines, plain)
     }
 

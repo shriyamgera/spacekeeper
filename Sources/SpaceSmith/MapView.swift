@@ -1,5 +1,5 @@
 import SwiftUI
-import SpaceKeeperCore
+import SpaceSmithCore
 
 /// How the boxes are coloured.
 enum MapColors: String, CaseIterable, Identifiable {
@@ -253,7 +253,7 @@ struct SpaceMapPage: View {
                 if let f {
                     Label("\(f.safety.title): \(f.kind.title)", systemImage: f.safety.symbol).foregroundStyle(f.safety.color)
                 } else if model.clearableBytes(n) > 0 {
-                    Text("SpaceKeeper can clear \(sizeText(model.clearableBytes(n))) in here").foregroundStyle(.secondary)
+                    Text("SpaceSmith can clear \(sizeText(model.clearableBytes(n))) in here").foregroundStyle(.secondary)
                 }
                 if n.canOpen { Text("Double-click to open").font(.caption).foregroundStyle(.tertiary) }
             }
@@ -403,7 +403,7 @@ struct MapInspector: View {
         let list = node.isDir ? model.findingsInside(node) : []
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("SpaceKeeper can clear \(sizeText(list.reduce(0) { $0 + $1.bytes })) in here").font(.callout).fontWeight(.medium)
+                Text("SpaceSmith can clear \(sizeText(list.reduce(0) { $0 + $1.bytes })) in here").font(.callout).fontWeight(.medium)
                 ForEach(list.prefix(6)) { f in
                     HStack(spacing: 6) {
                         Toggle(model.title(f), isOn: Binding(get: { model.ticked.contains(f.id) }, set: { model.tick([f], $0) }))
@@ -432,7 +432,7 @@ struct MapInspector: View {
                         HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Thinking").font(.callout).foregroundStyle(.secondary) }
                     }
                     Text(s.text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    Text("Measured by SpaceKeeper.").font(.caption).foregroundStyle(.secondary)
+                    Text("Measured by SpaceSmith.").font(.caption).foregroundStyle(.secondary)
                 } else {
                     Button("Summarise this folder") { model.summarize(node) }
                 }

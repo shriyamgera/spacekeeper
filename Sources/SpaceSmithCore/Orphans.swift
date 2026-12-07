@@ -124,7 +124,7 @@ extension Scanner {
                 guard m.bytes >= Int64(settings.cacheMinMB) * 1_000_000, idle(used) >= 30 else { continue }
                 let throwaway = ["Caches", "Logs", "HTTPStorages", "WebKit", "Saved Application State"].contains(root)
                 var safety: Safety = throwaway && idle(used) >= 90 ? .safe : .review
-                var why = "No app on this Mac uses it, as far as SpaceKeeper can tell, and nothing has changed it for \(idle(used)) days."
+                var why = "No app on this Mac uses it, as far as SpaceSmith can tell, and nothing has changed it for \(idle(used)) days."
                 if root.hasSuffix("Containers"), Files.list(path + "/Data/Documents").contains(where: { $0.name != ".DS_Store" }) {
                     safety = .careful
                     why += " It holds documents, which may be things you made in that app."

@@ -164,7 +164,7 @@ extension Scanner {
                 let changed = Date(timeIntervalSince1970: m.newest)
                 guard idle(changed) >= settings.unusedDays, m.bytes >= Int64(settings.cacheMinMB) * 1_000_000 else { continue }
                 add(path, .tools, .careful, bytes: m.bytes, lastUsed: changed,
-                    why: "Nothing in this conda environment has changed for \(idle(changed)) days. SpaceKeeper cannot tell when you last used it.",
+                    why: "Nothing in this conda environment has changed for \(idle(changed)) days. SpaceSmith cannot tell when you last used it.",
                     getBack: "Make it again from its environment file, if you have one. conda env export makes one.")
             }
         }
@@ -180,7 +180,7 @@ extension Scanner {
     }
 
     /// Disks of Docker and other virtual machines. Clearing them here would lose every image and
-    /// volume at once, so SpaceKeeper only shows them.
+    /// volume at once, so SpaceSmith only shows them.
     func scanMachines() {
         let h = place.home
         let min = Int64(settings.cacheMinMB) * 1_000_000

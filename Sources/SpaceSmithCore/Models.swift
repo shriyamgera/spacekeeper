@@ -2,7 +2,7 @@ import Foundation
 
 public enum Kind: String, Codable, CaseIterable, Sendable {
     case cache, leftover, tools, orphan, installer, duplicate, similar, bigUnused, app, lookOnly
-    /// The original of a file SpaceKeeper made smaller. It only ever appears in Trash history.
+    /// The original of a file SpaceSmith made smaller. It only ever appears in Trash history.
     case shrunk
 
     /// The kinds that have a page of their own.
@@ -34,8 +34,8 @@ public enum Kind: String, Codable, CaseIterable, Sendable {
         case .similar: "Photos and screenshots that look almost the same as another one. The best one of each set stays."
         case .bigUnused: "Large files you have not opened for a long time."
         case .app: "Apps you have not opened for a long time."
-        case .lookOnly: "Large app folders. SpaceKeeper never removes these; clear them inside the app they belong to."
-        case .shrunk: "Originals of files SpaceKeeper made smaller, kept in the Trash until you are sure."
+        case .lookOnly: "Large app folders. SpaceSmith never removes these; clear them inside the app they belong to."
+        case .shrunk: "Originals of files SpaceSmith made smaller, kept in the Trash until you are sure."
         }
     }
     public var symbol: String {
@@ -191,7 +191,9 @@ public struct Place: Sendable {
         self.real = real
         self.appFolders = real ? ["/Applications", home + "/Applications"] : [home + "/Applications"]
     }
-    public var support: String { home + "/Library/Application Support/SpaceKeeper" }
+    public var support: String { home + "/Library/Application Support/SpaceSmith" }
+    /// Where it was kept when the app was called SpaceKeeper. Moved to `support` on first start.
+    public var oldSupport: String { home + "/Library/Application Support/SpaceKeeper" }
     public func short(_ path: String) -> String {
         path == home ? "~" : path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }

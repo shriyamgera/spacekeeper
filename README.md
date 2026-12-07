@@ -1,4 +1,4 @@
-# SpaceKeeper
+# SpaceSmith
 
 A Mac app that finds what is wasting space and clears it safely. It works fully offline: it blocks its own
 internet access when it starts, and its AI runs on your Mac.
@@ -9,20 +9,30 @@ internet access when it starts, and its AI runs on your Mac.
 
 ## Install
 
-Needs macOS 26 and Apple's Command Line Tools (`xcode-select --install`). The AI features need Apple Intelligence
-switched on; everything else works without it. There is no prebuilt download yet, so build it yourself. The build
-downloads nothing.
+Needs macOS 26 on an Apple Silicon Mac. The AI features need Apple Intelligence switched on; everything else works
+without it.
+
+1. Download the `.dmg` from the [latest release](https://github.com/shriyamgera/spacesmith/releases/latest).
+2. Open it and drag SpaceSmith into Applications.
+3. Open SpaceSmith. The first time, macOS says it cannot check the app, because it is not signed with a paid Apple
+   developer ID. Press **Done**, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**
+   next to SpaceSmith. You only do this once.
+
+SpaceSmith was called SpaceKeeper until December 2026. If you used that, your settings and Trash history come across
+by themselves; you can delete the old app.
+
+**Or build it yourself**, with Apple's Command Line Tools (`xcode-select --install`). The build downloads nothing.
 
 ```
-git clone https://github.com/shriyamgera/spacekeeper.git
-cd spacekeeper
+git clone https://github.com/shriyamgera/spacesmith.git
+cd spacesmith
 ./build-app.sh
-mv SpaceKeeper.app /Applications/
+mv SpaceSmith.app /Applications/
 ```
 
 ## Use it
 
-1. Open SpaceKeeper from Applications.
+1. Open SpaceSmith from Applications.
 2. Press **Scan this Mac**. macOS asks once each for Desktop, Documents and Downloads. Allow them, or that folder is skipped.
 3. Safe things are already ticked. Look through the rest, then press **Move to Trash**.
 4. The space comes back when you press **Delete all for good** in Trash history. Until then you can put anything back.
@@ -47,7 +57,7 @@ For upkeep, open Settings (Cmd+comma) and switch on **Check once a day**, or use
 
 The **System Data** page splits what your storage settings call System Data into parts: macOS itself, swap,
 update files, space macOS frees by itself, caches, logs, app data, developer files, tool folders, device backups
-and the rest of Library. Each part says who looks after it and links to what SpaceKeeper found inside it.
+and the rest of Library. Each part says who looks after it and links to what SpaceSmith found inside it.
 
 ## Space map
 
@@ -63,13 +73,13 @@ to the Trash its box leaves at once and its space moves to an **In the Trash** b
 for good. Put something back and its box returns. The lists fill in during the scan too.
 
 Point at a colour in the key to show only those boxes. The panel beside the map lists the biggest things inside the open
-folder, what SpaceKeeper can clear there, and the AI buttons.
+folder, what SpaceSmith can clear there, and the AI buttons.
 
 **Ask box.** Type something like "old videos over 1 GB". The on-device AI turns it into a filter; then code checks each part
 against the words you typed and reads exact numbers ("3 years", "under 100 MB") itself, because the small model gets them wrong.
 On 10 questions never used to build it, 9 came out exactly right; the miss ("screen recordings") came back as "did not understand".
 
-**Summarise this folder.** SpaceKeeper writes the numbers. The AI adds one sentence guessing what the folder is for, from the
+**Summarise this folder.** SpaceSmith writes the numbers. The AI adds one sentence guessing what the folder is for, from the
 names inside, and any answer with a number in it is thrown away: in testing it attached sizes to the wrong things.
 
 The map counts each file once, even when it has two names (hard links), and groups things under 2 MB as "small items".
@@ -96,13 +106,13 @@ Every smaller copy is checked before it replaces anything: its length, its pictu
 sample (lossless sound) or every byte (packed files). If it fails, or saves less than 10%, the original stays. Otherwise the
 original goes to the Trash and the copy takes its place, with the same dates. **Put back** in Trash history brings the
 original back and removes the copy, unless the copy was changed since. Files in projects, Library, iCloud Drive and photo
-libraries are never offered. Looking at files does not count as opening them: SpaceKeeper puts back their last-opened time.
+libraries are never offered. Looking at files does not count as opening them: SpaceSmith puts back their last-opened time.
 
 ## Menu bar
 
 Free space sits in the menu bar, with a warning sign below the level you set (15 GB unless you change it). Click it to see
 what is safe to clear, then **Clear safe things**: they go to the Trash, checked again first as always. A second click,
-**Free it now**, deletes just those for good. Closing the window keeps the menu bar; Settings can start SpaceKeeper there
+**Free it now**, deletes just those for good. Closing the window keeps the menu bar; Settings can start SpaceSmith there
 when you log in. A desktop widget would need Xcode to build, so there is none.
 
 ## Who decides
@@ -122,36 +132,37 @@ when you log in. A desktop widget would need Xcode to build, so there is none.
 
 The first thing the app does is ask the macOS kernel to block all its internet access, for itself and anything it starts.
 That cannot be undone while it runs, and the app closes if the block fails. It has no network code and no outside packages.
-What it remembers is in `~/Library/Application Support/SpaceKeeper`, as plain JSON.
+What it remembers is in `~/Library/Application Support/SpaceSmith`, as plain JSON.
 
 ## Build and check
 
 Needs macOS 26 and Apple's Command Line Tools.
 
 ```
-./build-app.sh                            # builds SpaceKeeper.app
-swift run spacekeeper-check               # all checks, on a made-up home folder
-swift run spacekeeper-check advice        # scores the AI on made-up names
-swift run spacekeeper-check folders       # scores the AI on folder names
-swift run spacekeeper-check queries       # scores the Ask box
-swift run spacekeeper-check map-bench X   # times the space map on folder X
-swift run spacekeeper-check make-photo-home X 240 120   # made-up photos and screenshots, then:
-swift run spacekeeper-check scan-bench X  # memory after each step of a scan
-swift run spacekeeper-check make-home X   # makes a made-up home to try the app on:
-open -n SpaceKeeper.app --args --home X   # (give the full path of X)
+./build-app.sh                            # builds SpaceSmith.app
+./make-dmg.sh                             # builds it and packs it into a .dmg for a release
+swift run spacesmith-check                # all checks, on a made-up home folder
+swift run spacesmith-check advice         # scores the AI on made-up names
+swift run spacesmith-check folders        # scores the AI on folder names
+swift run spacesmith-check queries        # scores the Ask box
+swift run spacesmith-check map-bench X    # times the space map on folder X
+swift run spacesmith-check make-photo-home X 240 120   # made-up photos and screenshots, then:
+swift run spacesmith-check scan-bench X   # memory after each step of a scan
+swift run spacesmith-check make-home X    # makes a made-up home to try the app on:
+open -n SpaceSmith.app --args --home X    # (give the full path of X)
 ```
 
 After a rebuild macOS asks for folder access again.
 
 ## Safety
 
-SpaceKeeper only moves things to the Trash and remembers where they came from, so you can put them back until you
+SpaceSmith only moves things to the Trash and remembers where they came from, so you can put them back until you
 press **Delete all for good**. Still, look at what is ticked before you press **Move to Trash**. It comes with no
 warranty (see the licence).
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `swift run spacekeeper-check` before sending a change. The checks build a
+Issues and pull requests are welcome. Run `swift run spacesmith-check` before sending a change. The checks build a
 made-up home folder and never touch your own files. Please keep the app free of network code and outside packages.
 
 ## Licence

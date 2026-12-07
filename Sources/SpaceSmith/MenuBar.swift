@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
-import SpaceKeeperCore
+import SpaceSmithCore
 
-/// Keeps SpaceKeeper running in the menu bar after its window closes, and starts it there at login.
+/// Keeps SpaceSmith running in the menu bar after its window closes, and starts it there at login.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         if menuOnly { NSApp.setActivationPolicy(.accessory) }
@@ -44,7 +44,7 @@ struct MenuPanel: View {
         let safeBytes = safe.reduce(0) { $0 + $1.bytes }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("SpaceKeeper").font(.headline)
+                Text("SpaceSmith").font(.headline)
                 Spacer()
                 Text("\(sizeText(model.space.free)) free").monospacedDigit().foregroundStyle(model.low ? Color.orange : Color.secondary)
             }
@@ -87,7 +87,7 @@ struct MenuPanel: View {
             }
             Divider()
             HStack {
-                Button("Open SpaceKeeper") { open() }
+                Button("Open SpaceSmith") { open() }
                 Button("Check now") { model.scan() }.disabled(model.scanning)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }

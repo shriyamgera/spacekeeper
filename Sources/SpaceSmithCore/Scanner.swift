@@ -45,7 +45,7 @@ public final class Scanner {
     private var runThread: Thread?
 
     /// - Parameters:
-    ///   - kept: items you told SpaceKeeper to always keep.
+    ///   - kept: items you told SpaceSmith to always keep.
     ///   - running: bundle paths of apps that are open now.
     ///   - trustAdded: count the date a file arrived in its folder as use. Off only in the checks,
     ///     where every made-up file arrived a moment ago.
@@ -386,7 +386,7 @@ public final class Scanner {
         guard !stop(), !running.contains(path), !isSkipped(path), let st = Files.info(path) else { return }
         let plist = NSDictionary(contentsOfFile: path + "/Contents/Info.plist")
         let bundle = plist?["CFBundleIdentifier"] as? String ?? ""
-        guard !bundle.isEmpty, !bundle.hasPrefix("com.apple."), bundle != "local.spacekeeper" else { return }
+        guard !bundle.isEmpty, !bundle.hasPrefix("com.apple."), bundle != "local.spacesmith" else { return }
         let opened = Files.spotlightLastUsed(path)
         var used = opened ?? Date(timeIntervalSince1970: Files.seconds(st.st_birthtimespec))
         if trustAdded, let d = Files.added(path) { used = max(used, d) }
@@ -404,7 +404,7 @@ public final class Scanner {
     private func scanLookOnly() {
         let apps = place.home + "/Library/Application Support"
         let leave: Set<String> = ["MobileSync", "AddressBook", "CallHistoryDB", "CallHistoryTransactions", "CloudDocs",
-                                  "Knowledge", "FileProvider", "SpaceKeeper"]
+                                  "Knowledge", "FileProvider", "SpaceSmith", "SpaceKeeper"]
         for e in Files.list(apps) where e.isDir && !e.name.hasPrefix("com.apple.") && !leave.contains(e.name) && !orphanPaths.contains(apps + "/" + e.name) {
             lookOnly(apps + "/" + e.name, "Data kept by \(e.name). Look inside the app for a way to clear it.")
         }

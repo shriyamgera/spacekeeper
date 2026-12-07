@@ -9,7 +9,7 @@ public struct SystemPart: Identifiable, Hashable, Sendable {
     public var symbol: String
     public var bytes: Int64
     public var handling: Handling
-    /// Pages in SpaceKeeper that list what can be cleared from this part.
+    /// Pages in SpaceSmith that list what can be cleared from this part.
     public var kinds: [Kind] = []
     public var path: String?
     /// The folders it covers, and folders inside them that belong to another part.
@@ -17,7 +17,7 @@ public struct SystemPart: Identifiable, Hashable, Sendable {
     public var notUnder: [String] = []
     /// The biggest folders inside it.
     public var children: [SystemPart] = []
-    /// macOS did not let SpaceKeeper look inside some of it, so the real size may be bigger.
+    /// macOS did not let SpaceSmith look inside some of it, so the real size may be bigger.
     public var partly = false
 }
 

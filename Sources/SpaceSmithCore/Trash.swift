@@ -1,6 +1,6 @@
 import Foundation
 
-/// One thing SpaceKeeper moved to the Trash.
+/// One thing SpaceSmith moved to the Trash.
 public struct Moved: Codable, Identifiable, Hashable, Sendable {
     public enum State: String, Codable, Sendable { case inTrash, putBack, deleted, gone }
     public var id = UUID()
@@ -108,7 +108,7 @@ public struct Trash {
         } catch { return error.localizedDescription }
     }
 
-    /// Permanent. Only ever touches things SpaceKeeper itself put in the Trash.
+    /// Permanent. Only ever touches things SpaceSmith itself put in the Trash.
     public func deleteForGood(_ m: Moved) -> String? {
         guard stillThere(m) else { return "It is no longer in the Trash." }
         do {

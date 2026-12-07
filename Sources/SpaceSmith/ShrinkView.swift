@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import AVKit
 import SwiftUI
-import SpaceKeeperCore
+import SpaceSmithCore
 
 // MARK: Model
 
@@ -251,7 +251,7 @@ struct ShrinkInspector: View {
                     Button("Make this file smaller") { model.shrink([item]) }
                         .buttonStyle(.borderedProminent).disabled(!good || model.shrinking != nil)
                     Text(good ? "The original goes to the Trash. Put it back from Trash history at any time."
-                              : "The picture changes too much, so SpaceKeeper will not make this one smaller.")
+                              : "The picture changes too much, so SpaceSmith will not make this one smaller.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

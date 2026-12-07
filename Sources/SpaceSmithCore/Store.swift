@@ -1,6 +1,6 @@
 import Foundation
 
-/// Everything SpaceKeeper remembers, as plain JSON files in one folder on this Mac.
+/// Everything SpaceSmith remembers, as plain JSON files in one folder on this Mac.
 public final class Store {
     public let place: Place
     public var settings: Preferences { didSet { save(settings, "settings") } }
@@ -14,6 +14,7 @@ public final class Store {
 
     public init(_ place: Place) {
         self.place = place
+        Self.moveOld(place)
         func load<T: Decodable>(_ name: String, _ type: T.Type) -> T? {
             guard let d = FileManager.default.contents(atPath: place.support + "/\(name).json") else { return nil }
             let j = JSONDecoder()
@@ -28,6 +29,14 @@ public final class Store {
         lastFindings = load("last-findings", [Finding].self) ?? []
     }
 
+    /// Brings settings, history and what it learned across from when the app was called SpaceKeeper.
+    static func moveOld(_ place: Place) {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: place.support), fm.fileExists(atPath: place.oldSupport) else { return }
+        do { try fm.moveItem(atPath: place.oldSupport, toPath: place.support) }
+        catch { NSLog("SpaceSmith could not move its old settings: %@", error.localizedDescription) }
+    }
+
     private func save<T: Encodable>(_ value: T, _ name: String) {
         let j = JSONEncoder()
         j.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -36,7 +45,7 @@ public final class Store {
             try FileManager.default.createDirectory(atPath: place.support, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             try j.encode(value).write(to: URL(fileURLWithPath: place.support + "/\(name).json"), options: .atomic)
-        } catch { NSLog("SpaceKeeper could not save %@: %@", name, error.localizedDescription) }
+        } catch { NSLog("SpaceSmith could not save %@: %@", name, error.localizedDescription) }
     }
 
     /// Mark history items that you emptied from the Trash yourself.
@@ -108,7 +117,7 @@ public enum Upkeep {
         var parts: [String] = []
         if low { parts.append("Only \(sizeText(free)) free.") }
         if r.cleared > 0 { parts.append("Moved \(sizeText(r.cleared)) of old caches to the Trash.") }
-        if left > 500_000_000 { parts.append("\(sizeText(left)) more to look at in SpaceKeeper.") }
+        if left > 500_000_000 { parts.append("\(sizeText(left)) more to look at in SpaceSmith.") }
         r.message = parts.isEmpty ? nil : parts.joined(separator: " ")
         return r
     }

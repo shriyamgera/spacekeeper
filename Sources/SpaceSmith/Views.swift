@@ -1,11 +1,11 @@
 import SwiftUI
-import SpaceKeeperCore
+import SpaceSmithCore
 
-struct SpaceKeeperApp: App {
+struct SpaceSmithApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel(place)
     var body: some Scene {
-        Window("SpaceKeeper", id: "main") {
+        Window("SpaceSmith", id: "main") {
             MainView().environmentObject(model).frame(minWidth: 900, minHeight: 560)
                 .task { if let out = value("--snapshot") { await Snapshot.take(model, to: out) } }
         }
@@ -251,7 +251,7 @@ struct Overview: View {
             VStack(alignment: .leading, spacing: 12) {
                 promise("eye", "A scan only looks. Nothing moves until you say so.")
                 promise("trash", "Everything goes to the Trash first, and you can put it back.")
-                promise("wifi.slash", "macOS blocks SpaceKeeper from the internet, so nothing about your files can leave this Mac.")
+                promise("wifi.slash", "macOS blocks SpaceSmith from the internet, so nothing about your files can leave this Mac.")
             }
             Button("Scan this Mac") { model.scan() }.buttonStyle(.borderedProminent).controlSize(.large)
         }
@@ -606,7 +606,7 @@ struct SystemDataPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Your Mac's storage settings use System Data for everything that is not an app, a document or a photo. "
-                             + "These are the parts SpaceKeeper can measure. macOS adds up its own total in a different way, so the numbers will not match exactly.")
+                             + "These are the parts SpaceSmith can measure. macOS adds up its own total in a different way, so the numbers will not match exactly.")
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         ForEach(model.system) { PartCard(part: $0) }
                     }
@@ -636,7 +636,7 @@ struct PartCard: View {
                     Text(part.title).fontWeight(.medium)
                     Text(part.explain).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if part.partly {
-                        Text("macOS did not let SpaceKeeper look inside some of it, so it may be bigger.").font(.caption).foregroundStyle(.secondary)
+                        Text("macOS did not let SpaceSmith look inside some of it, so it may be bigger.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 12)
@@ -647,7 +647,7 @@ struct PartCard: View {
                 Spacer()
                 ForEach(clearable, id: \.kind) { c in
                     Button("\(c.kind.title): \(sizeText(c.bytes))") { model.page = .kind(c.kind) }
-                        .help("What SpaceKeeper found in this part. The page lists everything of this sort.")
+                        .help("What SpaceSmith found in this part. The page lists everything of this sort.")
                 }
             }
             .padding(.leading, 46)
@@ -673,7 +673,7 @@ struct PartCard: View {
     @ViewBuilder private var handling: some View {
         switch part.handling {
         case .clearHere:
-            Label(clearable.isEmpty ? "Nothing to clear here now" : "SpaceKeeper can clear some of it", systemImage: clearable.isEmpty ? "checkmark.circle" : "checkmark.seal")
+            Label(clearable.isEmpty ? "Nothing to clear here now" : "SpaceSmith can clear some of it", systemImage: clearable.isEmpty ? "checkmark.circle" : "checkmark.seal")
                 .font(.callout).foregroundStyle(clearable.isEmpty ? Color.secondary : Color.green)
         case .insideApp:
             Label(clearable.isEmpty ? "Clear it inside the app it belongs to" : "The rest can only be cleared inside its app", systemImage: "arrow.up.forward.app")
@@ -782,7 +782,7 @@ struct HistoryPage: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.inTrash.isEmpty ? "Nothing is waiting in the Trash" : "\(sizeText(model.inTrashBytes)) waiting in the Trash").fontWeight(.medium)
-                Text(model.inTrash.isEmpty ? "This is what SpaceKeeper has cleared so far." : "The space comes back once it is deleted for good.")
+                Text(model.inTrash.isEmpty ? "This is what SpaceSmith has cleared so far." : "The space comes back once it is deleted for good.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

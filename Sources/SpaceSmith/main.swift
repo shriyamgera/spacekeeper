@@ -1,10 +1,10 @@
 import AppKit
-import SpaceKeeperCore
+import SpaceSmithCore
 
 // First thing, before anything else runs: cut this process off from every network.
 guard Offline.lock() else {
     let a = NSAlert()
-    a.messageText = "SpaceKeeper could not switch its network off"
+    a.messageText = "SpaceSmith could not switch its network off"
     a.informativeText = "It only runs when macOS blocks all its internet access, so it is closing now."
     a.runModal()
     exit(1)
@@ -35,4 +35,4 @@ if CommandLine.arguments.contains("--daily") {
 if CommandLine.arguments.contains("--self-test") {
     SelfTest.run(daily: value("--self-test"))
 }
-SpaceKeeperApp.main()
+SpaceSmithApp.main()

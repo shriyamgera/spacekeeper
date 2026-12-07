@@ -66,7 +66,7 @@ public struct ShrinkItem: Identifiable, Hashable, Sendable {
     public var guess: Int64 = 0
     /// The levels that make sense for this file.
     public var levels: [ShrinkLevel] = [.best]
-    /// When it was last opened before SpaceKeeper looked, put back after every look.
+    /// When it was last opened before SpaceSmith looked, put back after every look.
     var accessed = 0.0
     var seconds = 0.0
     var height = 0
@@ -148,7 +148,7 @@ public enum Shrinker {
     }
 
     /// Where previews are made. Emptied when the app starts.
-    public static var scratch: String { NSTemporaryDirectory() + "SpaceKeeper previews" }
+    public static var scratch: String { NSTemporaryDirectory() + "SpaceSmith previews" }
     public static func clearScratch() { try? FileManager.default.removeItem(atPath: scratch) }
 
     // MARK: A closer look
@@ -499,7 +499,7 @@ public enum Shrinker {
         if let why = guardian.refusal(item.path, kind: .shrunk) { throw ShrinkError("Left alone: \(why).") }
         guard let before = Files.info(item.path), Stamp(before) == item.stamp else { throw ShrinkError("Left alone: it changed after the scan.") }
         let ext = item.kind == .audio ? "m4a" : item.kind == .picture ? "heic" : (item.path as NSString).pathExtension
-        let temp = item.folder + "/.spacekeeper-\(UUID().uuidString.prefix(8))." + ext
+        let temp = item.folder + "/.spacesmith-\(UUID().uuidString.prefix(8))." + ext
         var keepTemp = false
         defer {
             if !keepTemp { try? FileManager.default.removeItem(atPath: temp) }

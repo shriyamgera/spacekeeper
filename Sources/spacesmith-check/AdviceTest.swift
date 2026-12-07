@@ -1,5 +1,5 @@
 import Foundation
-import SpaceKeeperCore
+import SpaceSmithCore
 
 /// Made-up items with the answer a careful person would give. `tune` and `fresh` were used while
 /// writing the instructions; `last` was not, so its score is the honest one.

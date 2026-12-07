@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "SpaceKeeper",
+    name: "SpaceSmith",
     platforms: [.macOS("26.0")],
     targets: [
-        .target(name: "SpaceKeeperCore", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "SpaceKeeper", dependencies: ["SpaceKeeperCore"],
+        .target(name: "SpaceSmithCore", swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "SpaceSmith", dependencies: ["SpaceSmithCore"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "spacekeeper-check", dependencies: ["SpaceKeeperCore"],
+        .executableTarget(name: "spacesmith-check", dependencies: ["SpaceSmithCore"],
                           swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

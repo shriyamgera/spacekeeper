@@ -11,7 +11,7 @@ public struct Guard {
         apps = Later { AppIndex(place) }
     }
 
-    /// Folders SpaceKeeper never looks inside.
+    /// Folders SpaceSmith never looks inside.
     static let neverEnter: Set<String> = [
         ".git", ".svn", ".hg", ".ssh", ".gnupg", ".aws", ".kube", ".docker", ".config", ".password-store",
         ".Trash", "Keychains", "Mobile Documents", "CloudStorage",
@@ -67,7 +67,7 @@ public struct Guard {
 
     /// nil when the path may be moved; otherwise the reason it may not.
     public func refusal(_ path: String, kind: Kind) -> String? {
-        if kind == .lookOnly { return "SpaceKeeper only shows this one" }
+        if kind == .lookOnly { return "SpaceSmith only shows this one" }
         guard path.hasPrefix("/"), !path.hasSuffix("/"), !path.contains("//"),
               !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return "odd path" }
         guard let st = Files.info(path) else { return "it is no longer there" }
@@ -101,10 +101,10 @@ public struct Guard {
         if inside.contains(where: { Self.libraryBundles.contains(($0 as NSString).pathExtension.lowercased()) }) {
             return "it is a library of your own things"
         }
-        if path == place.support || path.hasPrefix(place.support + "/") || place.support.hasPrefix(path + "/") {
-            return "it belongs to SpaceKeeper"
+        for own in [place.support, place.oldSupport] where path == own || path.hasPrefix(own + "/") || own.hasPrefix(path + "/") {
+            return "it belongs to SpaceSmith"
         }
-        if Bundle.main.bundlePath == path || Bundle.main.bundlePath.hasPrefix(path + "/") { return "SpaceKeeper runs from here" }
+        if Bundle.main.bundlePath == path || Bundle.main.bundlePath.hasPrefix(path + "/") { return "SpaceSmith runs from here" }
 
         let rel = inside.joined(separator: "/")
         if kind == .tools {

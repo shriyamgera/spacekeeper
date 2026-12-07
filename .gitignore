@@ -1,6 +1,6 @@
 .build/
 .swiftpm/
-SpaceKeeper.app/
+SpaceSmith.app/
 *.xcodeproj
 .DS_Store
 *.dmg

@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import SpaceKeeperCore
+import SpaceSmithCore
 
 /// Takes pictures of the app's own window, on a made-up home only. Used to check how it looks.
 @MainActor
@@ -195,7 +195,7 @@ enum Snapshot {
         model.page = .overview
         await save("10-overview-after", main)
         model.page = .kind(.cache)
-        model.notice = "macOS did not let SpaceKeeper look in Desktop, Documents, Downloads, Movies, Music and Pictures. "
+        model.notice = "macOS did not let SpaceSmith look in Desktop, Documents, Downloads, Movies, Music and Pictures. "
             + "To allow it, open System Settings, then Privacy & Security, then Files & Folders."
         await save("11-long-message", main)
         exit(0)

@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
-import SpaceKeeperCore
+import SpaceSmithCore
 
 enum Page: Hashable {
     case overview, map, system, shrink, kind(Kind), history
@@ -45,10 +45,10 @@ final class AppModel: ObservableObject {
     @Published var mapMatches: [MapNode] = []
     @Published var asking = false
     @Published var askNote: String?
-    /// Folder summaries: SpaceKeeper's numbers, and the on-device AI's guess at what the folder is for.
+    /// Folder summaries: SpaceSmith's numbers, and the on-device AI's guess at what the folder is for.
     @Published var summaries: [ObjectIdentifier: (text: String, guess: String?, done: Bool)] = [:]
     private var nodeByPath: [String: MapNode] = [:]
-    /// What SpaceKeeper could clear inside each box, by how safe it is.
+    /// What SpaceSmith could clear inside each box, by how safe it is.
     private(set) var clearable: [ObjectIdentifier: [Safety: Int64]] = [:]
     @Published var ticked: Set<String> = []
     @Published var focused: String?
@@ -102,7 +102,8 @@ final class AppModel: ObservableObject {
         kept = store.kept.sorted()
         store.refreshHistory()
         history = store.history
-        // The app may have been moved since the daily check was switched on.
+        // The app may have been moved or renamed since the daily check was switched on.
+        Daily.removeOld(place: place)
         if settings.dailyCheck { notice = Daily.sync(on: true, place: place) }
         if settings.openAtLogin { _ = Daily.syncLogin(on: true, place: place) }
         Self.shared = self
@@ -412,7 +413,7 @@ final class AppModel: ObservableObject {
         if !findings.contains(where: { $0.id == focused }) { focused = nil }
         let blocked = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"].filter { !Files.mayLook(place.home + "/" + $0) }
         if !blocked.isEmpty {
-            notice = "macOS did not let SpaceKeeper look in \(blocked.formatted()). To allow it, open System Settings, "
+            notice = "macOS did not let SpaceSmith look in \(blocked.formatted()). To allow it, open System Settings, "
                 + "then Privacy & Security, then Files & Folders."
         }
     }
@@ -529,7 +530,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Keeping the map up to date
 
-    /// The box for what SpaceKeeper has in the Trash, in the home folder.
+    /// The box for what SpaceSmith has in the Trash, in the home folder.
     private func trashBox(make: Bool) -> MapNode? {
         guard let you = nodeByPath[place.home] else { return nil }
         if let t = you.children.first(where: \.isTrash) { return t }

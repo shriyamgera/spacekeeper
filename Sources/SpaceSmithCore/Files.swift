@@ -106,7 +106,7 @@ public enum Files {
 
     public static func seconds(_ t: timespec) -> Double { Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
 
-    /// Sets when a file was last opened back to what it was, so that SpaceKeeper looking at it does not
+    /// Sets when a file was last opened back to what it was, so that SpaceSmith looking at it does not
     /// count as you using it. Its contents and change date are not touched.
     public static func restoreAccessTime(_ path: String, _ seconds: Double) {
         guard seconds > 0 else { return }

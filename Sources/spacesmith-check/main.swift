@@ -3,7 +3,7 @@ import AppKit
 import AVFoundation
 import CoreGraphics
 import Foundation
-import SpaceKeeperCore
+import SpaceSmithCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
@@ -181,7 +181,7 @@ func check(_ ok: Bool, _ what: String) {
 }
 func part(_ s: String) { print(s) }
 
-let base = (args.count > 1 ? args[1] : NSTemporaryDirectory()) + "/spacekeeper-check-\(getpid())"
+let base = (args.count > 1 ? args[1] : NSTemporaryDirectory()) + "/spacesmith-check-\(getpid())"
 defer { try? FileManager.default.removeItem(atPath: base) }
 let fm = FileManager.default
 var homes = 0
@@ -427,14 +427,28 @@ expect5("Library/Unity/cache", .cache, .safe)
 expect5("Library/Unity/Asset Store-5.x", .cache, .review)
 expect5(".gradle/daemon", .cache, .safe)
 
+part("Settings kept from when it was called SpaceKeeper")
+do {
+    let p = Place(home: base + "/renamed-home", real: false)
+    try? fm.createDirectory(atPath: p.oldSupport, withIntermediateDirectories: true)
+    try? #"["/made/up/keep-this"]"#.write(toFile: p.oldSupport + "/kept.json", atomically: true, encoding: .utf8)
+    check(Store(p).kept == ["/made/up/keep-this"], "what you kept as SpaceKeeper is still kept")
+    check(fm.fileExists(atPath: p.support + "/kept.json") && !fm.fileExists(atPath: p.oldSupport), "the old folder moved to the new name")
+    try? fm.createDirectory(atPath: p.oldSupport, withIntermediateDirectories: true)
+    try? #"["/made/up/older"]"#.write(toFile: p.oldSupport + "/kept.json", atomically: true, encoding: .utf8)
+    check(Store(p).kept == ["/made/up/keep-this"] && fm.fileExists(atPath: p.oldSupport + "/kept.json"),
+          "an old folder never overwrites the new one")
+}
+
 part("Guard on the new kinds")
 let g5 = Guard(place5)
 check(g5.refusal(h5.p("Library/Caches/com.gone.player"), kind: .orphan) == nil && g5.refusal(h5.p("Library/Application Support/discord"), kind: .orphan) == nil,
       "a removed app's folder may move")
-for d in ["Library/Application Support/SpaceKeeper", "Library/Application Support/MobileSync", "Library/Keychains"] {
+for d in ["Library/Application Support/SpaceSmith", "Library/Application Support/SpaceKeeper", "Library/Application Support/MobileSync", "Library/Keychains"] {
     try? fm.createDirectory(atPath: h5.p(d), withIntermediateDirectories: true)
 }
-for rel in ["Library/Preferences/com.gone.player.plist", "Library/Application Support/com.apple.something", "Library/Application Support/SpaceKeeper",
+for rel in ["Library/Preferences/com.gone.player.plist", "Library/Application Support/com.apple.something", "Library/Application Support/SpaceSmith",
+            "Library/Application Support/SpaceKeeper",
             "Library/Application Support/MobileSync", "Library/Keychains", "Library/Caches/com.gone.player/data", "Library/Application Support",
             "Library/Application Support/com.example.tool.helper", "Library/Application Support/com.example.otherthing", "Library/Containers/com.docker.docker", "miniconda3/pkgs"] {
     check(g5.refusal(h5.p(rel), kind: .orphan) != nil, "\(rel) as orphan must be refused")
@@ -605,7 +619,7 @@ let withTrash = MapBuilder(place: Place(home: h8.root, real: false))
 withTrash.trash = (50_000_000, 3)
 let tm = withTrash.build()
 check(tm.children.contains { $0.isTrash && $0.bytes == 50_000_000 } && tm.bytes == map.bytes + 50_000_000 && addsUp(tm),
-      "what SpaceKeeper has in the Trash is its own box in the home folder")
+      "what SpaceSmith has in the Trash is its own box in the home folder")
 
 part("Make files smaller")
 if Photos.available {
@@ -647,7 +661,7 @@ if Photos.available {
     check(stillUntouched, "previews change nothing about the originals")
 
     // The picture match must still catch copies that really are worse.
-    let sharp = NSTemporaryDirectory() + "spacekeeper-sharp.png"
+    let sharp = NSTemporaryDirectory() + "spacesmith-sharp.png"
     Photos.write(Photos.sample("Animals/Owl.heic"), sharp)
     if let a = Similar.image(sharp, 100_000) {
         func redraw(_ img: CGImage, scale: Double) -> CGImage {
@@ -661,7 +675,7 @@ if Photos.available {
             big.draw(small.makeImage()!, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
             return big.makeImage()!
         }
-        let blocky = NSTemporaryDirectory() + "spacekeeper-blocky.jpg"
+        let blocky = NSTemporaryDirectory() + "spacesmith-blocky.jpg"
         let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: blocky) as CFURL, "public.jpeg" as CFString, 1, nil)!
         CGImageDestinationAddImage(dest, a, [kCGImageDestinationLossyCompressionQuality: 0.05] as CFDictionary)
         CGImageDestinationFinalize(dest)
