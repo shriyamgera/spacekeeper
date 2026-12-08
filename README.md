@@ -18,7 +18,8 @@ without it.
    developer ID. Press **Done**, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**
    next to SpaceSmith. You only do this once.
 
-**Or build it yourself**, with Apple's Command Line Tools (`xcode-select --install`). The build downloads nothing.
+**Rather not open an unsigned app? Build it yourself** from this source. An app you build on your own Mac opens without
+the warning. It needs Apple's free Command Line Tools (`xcode-select --install`), and the build downloads nothing.
 
 ```
 git clone https://github.com/shriyamgera/spacesmith.git
