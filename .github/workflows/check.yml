@@ -1,0 +1,48 @@
+# Builds SpaceSmith and runs its checks on macOS 15 with Apple's macOS 15 tools (Xcode 16), where the on-device
+# AI does not exist, so changes made on a newer Mac keep working there. The checks use a made-up home folder.
+name: macOS 15
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Xcode 16 (the macOS 15 tools)
+        run: |
+          xcode=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          sw_vers
+          xcrun swift --version
+          echo "SDK: $(xcrun --show-sdk-version)"
+
+      - name: Build
+        run: |
+          swift build 2>&1 | tee build.log || {
+            sed -nE 's#^(/[^:]+):([0-9]+):([0-9]+): error: (.*)$#::error file=\1,line=\2,col=\3::\4#p' build.log | sort -u | head -50
+            exit 1
+          }
+
+      - name: Run the checks
+        run: |
+          swift run spacesmith-check 2>&1 | tee checks.log || {
+            sed -nE 's#^ *FAILED: (.*)$#::error::\1#p' checks.log | head -50
+            exit 1
+          }
+          echo "::notice::$(tail -1 checks.log)"
+
+      - name: Build the app and start it
+        run: |
+          ./build-app.sh
+          swift run spacesmith-check make-home "$RUNNER_TEMP/home"
+          SpaceSmith.app/Contents/MacOS/SpaceSmith --home "$RUNNER_TEMP/home" --daily
+          echo "::notice::SpaceSmith $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' SpaceSmith.app/Contents/Info.plist) started on macOS $(sw_vers -productVersion)"

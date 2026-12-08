@@ -9,8 +9,8 @@ internet access when it starts, and its AI runs on your Mac.
 
 ## Install
 
-Needs macOS 26 on an Apple Silicon Mac. The AI features need Apple Intelligence switched on; everything else works
-without it.
+Needs macOS 15 (Sequoia) or later on an Apple Silicon Mac. The AI features (What is this?, the Ask box, folder
+summaries) need macOS 26 with Apple Intelligence switched on; everything else works without them, on macOS 15 too.
 
 1. Download the `.dmg` from the [latest release](https://github.com/shriyamgera/spacesmith/releases/latest).
 2. Open it and drag SpaceSmith into Applications.
@@ -19,9 +19,10 @@ without it.
    next to SpaceSmith. You only do this once.
 
 **Rather not open an unsigned app? Build it yourself** from this source. An app you build on your own Mac opens without
-the warning. It needs macOS 26 and Apple's free Command Line Tools for macOS 26, which include Swift 6
-(`xcode-select --install`, or Software Update if older ones are installed). The build downloads nothing, and it stops
-with a plain message if the Mac or the tools are too old.
+the warning. It needs macOS 15 or later and Apple's free Command Line Tools 16 or newer, which include Swift 6
+(`xcode-select --install`, or Software Update if older ones are installed). Built with the macOS 15 tools, it leaves
+out the AI features. The build downloads nothing, and it stops with a plain message if the Mac or the tools are too
+old.
 
 ```
 git clone https://github.com/shriyamgera/spacesmith.git
@@ -151,7 +152,8 @@ What it remembers is in `~/Library/Application Support/SpaceSmith`, as plain JSO
 
 ## Build and check
 
-Needs macOS 26 and Apple's Command Line Tools.
+Needs macOS 15 or later and Apple's Command Line Tools 16 or newer (Swift 6). Every push is also built and checked on
+macOS 15 with its own tools by GitHub Actions (`.github/workflows/check.yml`).
 
 ```
 ./build-app.sh                            # builds SpaceSmith.app
