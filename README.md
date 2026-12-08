@@ -87,17 +87,26 @@ The **Shrink files** page lists files that could take less space, with what macO
 
 | Kind | What happens | What is lost |
 |---|---|---|
-| Videos (H.264, ProRes and other older formats) | Saved again as HEVC, at the same size of picture. 4K can also go to 1080p | Very little: each copy must keep a picture match of 0.95 |
-| Uncompressed sound (WAV, AIFF) | Apple Lossless, or AAC at 256 kbit/s | Lossless: nothing, every sample matches. AAC: a little |
-| Big pictures (PNG, TIFF, BMP, large JPEG) | Saved again as HEIC, keeping the date, place and camera details | Very little: each copy must keep a picture match of 0.95 |
+| Videos (H.264, ProRes and other older formats) | Saved again as HEVC at the bit rate you pick, keeping the sound. Videos taller than 1080 lines can also go to 1080p | Depends on the slider: each copy must keep a picture match of 0.95 |
+| Uncompressed sound (WAV, AIFF) | Apple Lossless, or AAC from 128 to 320 kbit/s | Lossless: nothing, every sample matches. AAC: a little |
+| Big pictures (PNG, TIFF, BMP, large JPEG) | Saved again as HEIC at the quality you pick, keeping the date, place and camera details | Depends on the slider: each copy must keep a picture match of 0.95 |
 | Other files (logs, CSV, JSON, text, STL, G-code and similar) | Packed by macOS's own file compression | Nothing: the file reads back byte for byte the same and opens as usual |
 
-Pick a file and press **Make a preview** first. It makes a short sample both ways, shows the original and the smaller copy
-side by side (and plays them in turn for video and sound), and estimates the size of the whole file. Your file is not changed.
+Pick a file and it makes a preview: a short sample of a video or sound file, or the whole picture. Move the **quality
+slider** and the size follows as you drag; the picture match follows a moment later, once the new setting is measured.
+**Compare side by side** fills the screen with the original on the left and the smaller copy on the right. Pinch or
+double-click to zoom and drag to move, and both halves follow together, so the same spot is always side by side.
+Videos play in step, and pausing shows that moment at full size to zoom into. Your file is not changed until you press
+**Make this file smaller**.
+
+![Comparing a picture side by side](docs/compare.png)
+
+*Side by side, on a made-up picture.*
 
 **Picture match** is SSIM (structural similarity), 1 meaning identical, measured over the parts of the picture with detail.
 Pictures are compared close to full size; video frames at screen size. On made-up test files an HEVC copy of a grainy
-video scored 0.988 and a HEIC copy of a PNG 0.998, while a very blocky copy scored 0.78 and a copy shrunk to 15% scored 0.46.
+video scored 0.987 at the suggested 7.5 Mbit/s and a HEIC copy of a PNG 0.996, while a very blocky copy scored 0.78 and a
+copy shrunk to 15% scored 0.46. HDR videos are not offered yet: an 8-bit copy would lose their brightness range.
 
 Every smaller copy is checked before it replaces anything: its length, its picture match at three points (video), every
 sample (lossless sound) or every byte (packed files). If it fails, or saves less than 10%, the original stays. Otherwise the
