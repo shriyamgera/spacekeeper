@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(FoundationModels)
 import FoundationModels
+#endif
 
 /// A second opinion from the language model built into macOS. It runs on this Mac's own chip.
 /// It sees the name, folder, size and dates, never what is inside a file, and it cannot move anything.
@@ -14,14 +16,22 @@ public struct Adviser {
         }
     }
 
+    /// Why the on-device AI cannot be used right now, or nil when it can. It needs macOS 26 with Apple Intelligence;
+    /// on macOS 15 every AI button is replaced by this note and everything else works.
     public static var problem: String? {
-        switch SystemLanguageModel.default.availability {
-        case .available: nil
-        case .unavailable(.deviceNotEligible): "This Mac cannot run Apple's on-device model. Everything else still works."
-        case .unavailable(.appleIntelligenceNotEnabled): "Switch on Apple Intelligence in System Settings to use this. Everything else still works."
-        case .unavailable(.modelNotReady): "macOS is still getting its on-device model ready. Everything else still works."
-        case .unavailable: "The on-device model is not available right now. Everything else still works."
-        }
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) { return Model.problem }
+        #endif
+        return "The on-device AI needs macOS 26 with Apple Intelligence. Everything else works on this Mac."
+    }
+
+    /// One reply from the on-device model: greedy, short, with the filter meant for working on text, because the
+    /// default one refuses harmless names such as IMG_4432.MOV.
+    static func reply(_ instructions: String, _ prompt: String, tokens: Int) async throws -> String {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) { return try await Model.reply(instructions, prompt, tokens: tokens) }
+        #endif
+        throw Trouble.noAnswer
     }
 
     /// The small model is poor at "delete or keep?" but better at "what sort of thing is this?".
@@ -73,13 +83,9 @@ public struct Adviser {
     }
 
     public static func ask(about f: Finding, place: Place) async throws -> Opinion {
-        // The default filter refuses harmless names such as IMG_4432.MOV, so use the one meant for sorting text.
-        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-        let session = LanguageModelSession(model: model, instructions: rules)
         let name = String(place.short(f.path).suffix(300)).replacingOccurrences(of: "\n", with: " ")
         do {
-            let reply = try await session.respond(to: "\(name.hasPrefix("~/") ? String(name.dropFirst(2)) : name) ->",
-                                                  options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 80)).content
+            let reply = try await reply(rules, "\(name.hasPrefix("~/") ? String(name.dropFirst(2)) : name) ->", tokens: 80)
             guard var o = parse(reply) else { throw Trouble.noAnswer }
             // The model may not wave through a name that the word list calls important.
             if o.advice == .clear && Brain.soundsImportant(f.name) { o.advice = .check }
@@ -157,15 +163,12 @@ public struct Adviser {
             let what = o.what.hasSuffix(".") ? o.what : o.what + "."
             return what + " If you have no other copy, it is gone for good once the Trash is emptied."
         }
-        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-        let session = LanguageModelSession(model: model, instructions: impactRules)
         var name = String(place.short(f.path).suffix(300)).replacingOccurrences(of: "\n", with: " ")
         if name.hasPrefix("~/") { name = String(name.dropFirst(2)) }
         do {
             var known = String(f.why.replacingOccurrences(of: "\n", with: " ").prefix(200))
             if let about { known += " Looks like: " + about.what.prefix(150) }
-            let reply = try await session.respond(to: "\(name) (\(kindWords(f.kind)); known: \(known)) ->",
-                                                  options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 120)).content
+            let reply = try await reply(impactRules, "\(name) (\(kindWords(f.kind)); known: \(known)) ->", tokens: 120)
             guard let text = cleanImpact(reply) else { throw Trouble.noAnswer }
             return text
         } catch { throw Trouble.noAnswer }
@@ -200,13 +203,11 @@ public struct Adviser {
 
     public static func describe(folder: String, app: String?, place: Place) async throws -> String {
         if app == nil && saysNothing((folder as NSString).lastPathComponent) { return notSure }
-        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-        let session = LanguageModelSession(model: model, instructions: folderRules)
         var name = String(place.short(folder).suffix(200)).replacingOccurrences(of: "\n", with: " ")
         if name.hasPrefix("~/") { name = String(name.dropFirst(2)) }
         if let app { name += " (the app \(app))" }
         do {
-            let reply = try await session.respond(to: name + " ->", options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 60)).content
+            let reply = try await reply(folderRules, name + " ->", tokens: 60)
             let line = (reply.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
                 .components(separatedBy: "->").last!.trimmingCharacters(in: .whitespaces)
             guard line.count > 8, !line.contains("follow instructions") else { throw Trouble.noAnswer }
@@ -238,10 +239,8 @@ public struct Adviser {
 
     /// "old videos over 1 GB" → a filter the map can apply.
     public static func queryReply(_ text: String) async throws -> String {
-        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-        let session = LanguageModelSession(model: model, instructions: queryRules)
         let ask = String(text.prefix(200)).replacingOccurrences(of: "\n", with: " ")
-        return try await session.respond(to: "Phrase: \(ask)\nFields:", options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 80)).content
+        return try await reply(queryRules, "Phrase: \(ask)\nFields:", tokens: 80)
     }
 
     public static func query(_ text: String) async throws -> MapQuery {
@@ -261,15 +260,35 @@ public struct Adviser {
     /// One sentence guessing what a folder is for, from its item names and kinds. Numbers stay with the code,
     /// because the small model pairs sizes with the wrong things, so a reply with any digit is not used.
     public static func purpose(of facts: [String]) async throws -> String {
-        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-        let session = LanguageModelSession(model: model, instructions: purposeRules)
         let words = facts.filter { $0.hasPrefix("Folder:") || $0.hasPrefix("Biggest") }
             .map { $0.replacingOccurrences(of: #"\s?\d+(?:[.,]\d+)?\s?(?:bytes|KB|MB|GB|TB)"#, with: "", options: .regularExpression) }
         do {
-            let reply = try await session.respond(to: words.joined(separator: "\n"), options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 60)).content
+            let reply = try await reply(purposeRules, words.joined(separator: "\n"), tokens: 60)
             let text = (reply.split(whereSeparator: \.isNewline).first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces)
             guard text.count > 12, !text.contains(where: \.isNumber), !text.lowercased().contains("delete") else { throw Trouble.noAnswer }
             return text
         } catch { throw Trouble.noAnswer }
     }
 }
+
+#if canImport(FoundationModels)
+/// The parts that need macOS 26's on-device model.
+@available(macOS 26.0, *)
+private enum Model {
+    static var problem: String? {
+        switch SystemLanguageModel.default.availability {
+        case .available: nil
+        case .unavailable(.deviceNotEligible): "This Mac cannot run Apple's on-device model. Everything else still works."
+        case .unavailable(.appleIntelligenceNotEnabled): "Switch on Apple Intelligence in System Settings to use this. Everything else still works."
+        case .unavailable(.modelNotReady): "macOS is still getting its on-device model ready. Everything else still works."
+        case .unavailable: "The on-device model is not available right now. Everything else still works."
+        }
+    }
+
+    static func reply(_ instructions: String, _ prompt: String, tokens: Int) async throws -> String {
+        let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        return try await session.respond(to: prompt, options: GenerationOptions(sampling: .greedy, maximumResponseTokens: tokens)).content
+    }
+}
+#endif

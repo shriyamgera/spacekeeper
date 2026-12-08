@@ -2,16 +2,15 @@
 # Builds SpaceSmith.app next to this script. Needs only Apple's Command Line Tools. Downloads nothing.
 set -e
 cd "${0:A:h}"
-# It needs macOS 26 and Swift 6. Say so plainly rather than let the compiler fail with a puzzling message.
+# It needs macOS 15 and Swift 6. Say so plainly rather than let the compiler fail with a puzzling message.
 os=$(sw_vers -productVersion)
-if (( ${os%%.*} < 26 )); then
-    echo "SpaceSmith needs macOS 26 or later, and this Mac has macOS $os."
-    echo "It uses the on-device AI and other parts that only macOS 26 has, so it cannot be built or run here."
+if (( ${os%%.*} < 15 )); then
+    echo "SpaceSmith needs macOS 15 or later, and this Mac has macOS $os."
     exit 1
 fi
 swiftv=$(swift --version 2>/dev/null | sed -nE 's/.*Swift version ([0-9]+)\..*/\1/p' | head -1)
 if [[ -z $swiftv ]] || (( swiftv < 6 )); then
-    echo "SpaceSmith needs Swift 6, which comes with the Command Line Tools for macOS 26. This Mac has Swift ${swiftv:-none}."
+    echo "SpaceSmith needs Swift 6 or later, from Apple's Command Line Tools 16 or newer. This Mac has Swift ${swiftv:-none}."
     echo "Update them in System Settings → General → Software Update, or run: xcode-select --install"
     exit 1
 fi
@@ -31,9 +30,9 @@ cat > $app/Contents/Info.plist <<'PLIST'
 <key>CFBundleExecutable</key><string>SpaceSmith</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.2.0</string>
-<key>CFBundleVersion</key><string>9</string>
-<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>CFBundleShortVersionString</key><string>1.3.0</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDesktopFolderUsageDescription</key><string>To find large, old and duplicate files on your Desktop.</string>
