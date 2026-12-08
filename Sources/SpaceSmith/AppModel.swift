@@ -57,6 +57,8 @@ final class AppModel: ObservableObject {
     @Published var progress = Scanner.Progress()
     @Published var working: String?
     @Published var opinions: [String: Opinion] = [:]
+    /// The on-device AI's guess at what deleting each item would affect.
+    @Published var impacts: [String: Opinion] = [:]
     @Published var history: [Moved] = []
     @Published var kept: [String] = []
     @Published var settings: Preferences
@@ -96,6 +98,9 @@ final class AppModel: ObservableObject {
     // MARK: Menu bar state
     /// What the menu bar just moved to the Trash, so it can offer to free it.
     @Published var menuCleared: [Moved] = []
+    /// The menu bar shows the full list to look through before anything moves, and asks again before deleting for good.
+    @Published var menuReview = false
+    @Published var menuConfirmFree = false
     private var lowWarned: Date?
     weak static var shared: AppModel?
 
@@ -686,9 +691,10 @@ final class AppModel: ObservableObject {
         (scanned ? findings : store.lastFindings).filter { $0.safety == .safe && $0.kind != .lookOnly && $0.kind != .shrunk && !store.kept.contains($0.path) }
     }
 
-    /// Moves every safe thing to the Trash. Each is checked again first, as always.
+    /// Moves everything marked likely safe to the Trash, after the person has looked through the list. Each is checked again first, as always.
     func clearSafe() {
         let items = menuSafe
+        menuReview = false
         guard !items.isEmpty, working == nil, !scanning else { return }
         working = "Moving \(count(items.count)) to the Trash"
         let (place, kept) = (place, store.kept)
@@ -706,6 +712,7 @@ final class AppModel: ObservableObject {
         let ids = Set(menuCleared.map(\.id))
         let items = history.filter { ids.contains($0.id) && $0.state == .inTrash }
         menuCleared = []
+        menuConfirmFree = false
         if !items.isEmpty { deleteForGood(items) }
     }
 
@@ -729,12 +736,20 @@ final class AppModel: ObservableObject {
 
     // MARK: AI, settings, Finder
 
+    /// Asks the on-device AI what this is and what deleting it might affect. Both are suggestions only.
     func ask(_ f: Finding) {
-        guard opinions[f.id] != .thinking else { return }
+        guard opinions[f.id] != .thinking, impacts[f.id] != .thinking else { return }
         opinions[f.id] = .thinking
+        impacts[f.id] = .thinking
         Task {
-            do { opinions[f.id] = .said(try await Adviser.ask(about: f, place: place)) }
-            catch { opinions[f.id] = .failed(error.localizedDescription) }
+            var about: Adviser.Opinion?
+            do {
+                let o = try await Adviser.ask(about: f, place: place)
+                opinions[f.id] = .said(o)
+                about = o
+            } catch { opinions[f.id] = .failed(error.localizedDescription) }
+            do { impacts[f.id] = .note(try await Adviser.impact(of: f, place: place, about: about)) }
+            catch { impacts[f.id] = .failed(error.localizedDescription) }
         }
     }
 

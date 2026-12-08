@@ -533,7 +533,7 @@ struct Inspector: View {
                 if let why = Adviser.problem {
                     Text(why).font(.callout).foregroundStyle(.secondary)
                 } else {
-                    Button("What is this?") { model.ask(f) }
+                    Button("What is this, and what would deleting it affect?") { model.ask(f) }
                 }
             case .thinking:
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Thinking").font(.callout).foregroundStyle(.secondary) }
@@ -544,7 +544,23 @@ struct Inspector: View {
             case .said(let o):
                 Text(o.what).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Text(advice(o.advice)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("It only saw the name and folder, and it can be wrong.").font(.caption).foregroundStyle(.secondary)
+            }
+            switch model.impacts[f.id] {
+            case .thinking?:
+                if model.opinions[f.id] != .thinking {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Thinking about what it would affect").font(.callout).foregroundStyle(.secondary) }
+                }
+            case .note(let s)?:
+                Text("What deleting it might affect").font(.callout).fontWeight(.medium).padding(.top, 4)
+                Text(s).font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            case .failed(let why)?:
+                Text(why).font(.callout).foregroundStyle(.secondary)
+            default:
+                EmptyView()
+            }
+            if model.opinions[f.id] != nil {
+                Text("A guess from the name and folder only. It can be wrong: look at it yourself, the decision is yours.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -745,7 +761,8 @@ struct ActionBar: View {
     }
 
     private var details: String {
-        var s = "You can put things back from Trash history."
+        var s = "Look through what is ticked first. SpaceSmith's labels and the AI's notes are only suggestions and can be wrong; "
+            + "what you delete is your decision. Things go to the Trash, and you can put them back from Trash history."
         let careful = model.tickedItems.filter { $0.safety == .careful }.count
         let cloud = model.tickedItems.filter(\.inCloud).count
         if careful > 0 { s += " \(careful) marked Be careful." }
@@ -778,7 +795,7 @@ struct HistoryPage: View {
         .confirmationDialog("Delete \(count(doomed.count)) (\(sizeText(doomed.reduce(0) { $0 + $1.item.bytes }))) for good?", isPresented: $sure) {
             Button("Delete for good", role: .destructive) { model.deleteForGood(doomed) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("This cannot be undone. Other things in your Trash are not touched.") }
+        } message: { Text("This cannot be undone. Look through the list first: SpaceSmith's labels are only suggestions, and what you delete is your decision. Other things in your Trash are not touched.") }
     }
 
     private var top: some View {
@@ -858,7 +875,7 @@ struct SettingsView: View {
             Section("Menu bar") {
                 Toggle(isOn: bind(\.menuBar)) {
                     Text("Show free space in the menu bar")
-                    Text("With one click to clear safe things. Closing the window keeps it there.")
+                    Text("Look through what is likely safe and clear it from there. Closing the window keeps it there.")
                 }
                 Toggle("Start in the menu bar when you log in", isOn: bind(\.openAtLogin)).disabled(!model.settings.menuBar)
                 Picker("Warn me when free space is under", selection: bind(\.lowSpaceGB)) {

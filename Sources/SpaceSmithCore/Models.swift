@@ -61,7 +61,7 @@ public enum Safety: Int, Codable, Comparable, Sendable {
     public static func < (a: Safety, b: Safety) -> Bool { a.rawValue < b.rawValue }
     public var title: String {
         switch self {
-        case .safe: "Safe"
+        case .safe: "Likely safe"
         case .review: "Check first"
         case .careful: "Be careful"
         case .lookOnly: "Look only"

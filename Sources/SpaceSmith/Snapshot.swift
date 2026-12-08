@@ -153,11 +153,21 @@ enum Snapshot {
         panel.setContentSize(panel.contentView!.fittingSize)
         panel.orderFront(nil)
         await save("12-menu", panel)
+        // Nothing moves before the whole list has been shown.
+        model.menuReview = true
+        await wait(0.3)
+        panel.setContentSize(panel.contentView!.fittingSize)
+        await save("12-menu-review", panel)
         let before = model.history.count
         model.clearSafe()
         while model.working != nil { await wait(0.1) }
         panel.setContentSize(panel.contentView!.fittingSize)
         await save("12-menu-cleared", panel)
+        model.menuConfirmFree = true
+        await wait(0.3)
+        panel.setContentSize(panel.contentView!.fittingSize)
+        await save("12-menu-confirm-free", panel)
+        model.menuConfirmFree = false
         print("Menu cleared:", model.menuCleared.count, "items,", sizeText(model.menuCleared.reduce(0) { $0 + $1.item.bytes }))
         for m in model.history.dropFirst(before) where m.state == .inTrash { model.putBack(m) }
         model.menuCleared = []
@@ -181,8 +191,9 @@ enum Snapshot {
             model.focused = k == .cache ? nil : (model.items(k).first { $0.name.contains("wedding") } ?? model.items(k).first)?.id
             if k == .bigUnused, let f = model.focus {
                 model.ask(f)
-                var left = 100
-                while model.opinions.values.contains(.thinking), left > 0 { await wait(0.1); left -= 1 }
+                var left = 200
+                while model.opinions.values.contains(.thinking) || model.impacts.values.contains(.thinking), left > 0 { await wait(0.1); left -= 1 }
+                print("AI on \(f.name):", model.opinions[f.id].map { "\($0)" } ?? "nothing", "| affects:", model.impacts[f.id].map { "\($0)" } ?? "nothing")
             }
             await save(n, main)
         }

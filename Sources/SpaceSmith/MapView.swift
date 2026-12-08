@@ -276,7 +276,7 @@ struct SpaceMapPage: View {
             case .type:
                 return FileKind.allCases.filter { mix[AnyHashable($0)] != nil && $0 != .free }.map { (AnyHashable($0), Palette.kind($0, dark: dark), $0.title, mix[AnyHashable($0)]) }
             case .verdict:
-                let all: [(AppModel.Verdict, String)] = [(.safe, "Safe to clear"), (.review, "Check first"), (.careful, "Be careful"), (.none, "Not suggested"), (.system, "macOS and free")]
+                let all: [(AppModel.Verdict, String)] = [(.safe, "Likely safe"), (.review, "Check first"), (.careful, "Be careful"), (.none, "Not suggested"), (.system, "macOS and free")]
                 return all.map { (AnyHashable("\($0.0)"), Palette.verdict($0.0, dark: dark), $0.1, mix[AnyHashable("\($0.0)")]) }
             case .age:
                 return Palette.ages.indices.map { (AnyHashable($0), Palette.age($0, dark: dark), Palette.ages[$0].title, mix[AnyHashable($0)]) }

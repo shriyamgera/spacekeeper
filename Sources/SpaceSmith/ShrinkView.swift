@@ -161,7 +161,7 @@ struct ShrinkPage: View {
             Button("Make smaller") { model.shrink(ticked) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each file uses its own quality setting. Each smaller copy is checked before it replaces anything; a copy that does not look close enough to the original is thrown away and the original stays. Originals go to the Trash, so you can put any of them back.")
+            Text("Look at each file's preview first: what you change is your decision. Each file uses its own quality setting. Each smaller copy is checked before it replaces anything; a copy that does not look close enough to the original is thrown away and the original stays. Originals go to the Trash, so you can put any of them back.")
         }
     }
 

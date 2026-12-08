@@ -637,11 +637,11 @@ public enum FolderFacts {
         lines.append("Not changed for over a year: \(sizeText(old))")
         let kids = n.children.filter { !$0.synthetic }.prefix(3)
         if !kids.isEmpty { lines.append("Biggest items: " + kids.map { "\($0.name) \(sizeText($0.bytes))" }.joined(separator: ", ")) }
-        lines.append("Safe to clear now: \(sizeText(safe))")
+        lines.append("Likely safe to clear now: \(sizeText(safe))")
         lines.append("Could be cleared after you check it: \(sizeText(check))")
         var plain = top.first.map { "Mostly \($0.key.title.lowercased()): \(sizeText($0.value)) of \(sizeText(n.bytes))." } ?? "Empty."
         if old > 0 { plain += " \(sizeText(old)) has not changed for over a year." }
-        if safe > 0 { plain += " \(sizeText(safe)) is safe to clear now." }
+        if safe > 0 { plain += " \(sizeText(safe)) is likely safe to clear now." }
         if check > 0 { plain += " \(sizeText(check)) more could go after you check it." }
         if safe + check == 0 { plain += " SpaceSmith found nothing to clear here." }
         return (lines, plain)
