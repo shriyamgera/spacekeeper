@@ -32,7 +32,8 @@ mv SpaceSmith.app /Applications/
 
 1. Open SpaceSmith from Applications.
 2. Press **Scan this Mac**. macOS asks once each for Desktop, Documents and Downloads. Allow them, or that folder is skipped.
-3. Safe things are already ticked. Look through the rest, then press **Move to Trash**.
+3. Things marked **Likely safe** are already ticked. Look through every ticked item, untick what you need, then press
+   **Move to Trash**. The labels are suggestions and can be wrong: what you delete is your decision.
 4. The space comes back when you press **Delete all for good** in Trash history. Until then you can put anything back.
 
 Say how much you need ("I need 10 GB") and it ticks the gentlest choices that reach it.
@@ -62,7 +63,7 @@ and the rest of Library. Each part says who looks after it and links to what Spa
 Like SpaceSniffer: the whole Mac drawn as boxes sized by the space they take. Double-click a folder to open it,
 use the arrow or the path to go back up. Colour it three ways:
 
-- **AI verdict**: green safe to clear, amber check first, red be careful, grey not suggested. Right-click a box to tick it.
+- **AI verdict**: green likely safe, amber check first, red be careful, grey not suggested. Right-click a box to tick it.
 - **By type**: videos, apps, photos, caches, music, documents, code, archives.
 - **By age**: when anything inside last changed.
 
@@ -118,8 +119,9 @@ libraries are never offered. Looking at files does not count as opening them: Sp
 ## Menu bar
 
 Free space sits in the menu bar, with a warning sign below the level you set (15 GB unless you change it). Click it to see
-what is safe to clear, then **Clear safe things**: they go to the Trash, checked again first as always. A second click,
-**Free it now**, deletes just those for good. Closing the window keeps the menu bar; Settings can start SpaceSmith there
+what is likely safe to clear. **Review and clear** shows the whole list first; only after you have looked does
+**I've looked: move these to the Trash** move them, checked again first as always. **Free it now** asks once more, then deletes just
+those for good. Closing the window keeps the menu bar; Settings can start SpaceSmith there
 when you log in. A desktop widget would need Xcode to build, so there is none.
 
 ## Who decides
@@ -128,8 +130,13 @@ when you log in. A desktop widget would need Xcode to build, so there is none.
    Keys, password files, `.git`, photo and music libraries, mail, messages, iCloud Drive and system files are off limits.
 2. **A learner** (`Brain.swift`) scores how likely you are to want each thing gone. It learns from what you clear, keep and
    put back. It can untick things. It cannot make anything "safe".
-3. **The AI model built into macOS** (`Adviser.swift`) answers "What is this?" from the name and folder. It only advises.
-   On 16 made-up names it had never seen it got 12 right, gave no answer for 3, and never wrongly said "clear".
+3. **The AI model built into macOS** (`Adviser.swift`) answers "What is this, and what would deleting it affect?" from the
+   name, the folder and what the rules know. It only advises, and it is told never to call anything safe (any sentence that
+   does is dropped). On 16 made-up names it had never seen it sorted 12 right, gave no answer for 3, and never wrongly said
+   "clear". Its notes on what deleting would affect are rougher: on 12 made-up names never used to write its instructions,
+   7 were right (one of them, a duplicate, comes from the rules: they know which copy stays), 3 were wrong or muddled
+   (such as calling an app an installer) and 2 were vague. For files it sorts as personal, the note always says they are
+   gone for good without another copy. Read the notes as a hint, next to SpaceSmith's own "If you need it again" note.
    On the System Data page it says what a folder is. On 10 folder names never used to write its instructions it named
    the right app or tool for all 10, though some details were loose. Names that look random get "the name does not say" without asking it.
 4. **Apple's image AI** (`Similar.swift`) compares pictures. On macOS's sample photos, small edits scored 0.08 to 0.45
@@ -164,8 +171,9 @@ After a rebuild macOS asks for folder access again.
 ## Safety
 
 SpaceSmith only moves things to the Trash and remembers where they came from, so you can put them back until you
-press **Delete all for good**. Still, look at what is ticked before you press **Move to Trash**. It comes with no
-warranty (see the licence).
+press **Delete all for good**. Its labels ("Likely safe", "Check first", "Be careful") and the AI's notes are suggestions,
+and they can be wrong. Look at every item before you press **Move to Trash**: what you delete is your decision, and every
+place that moves or deletes things says so before it does. It comes with no warranty (see the licence).
 
 ## Contributing
 
