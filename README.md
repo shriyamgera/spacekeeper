@@ -1,7 +1,16 @@
 # SpaceSmith
 
-A Mac app that finds what is wasting space and clears it safely. It works fully offline: it blocks its own
-internet access when it starts, and its AI runs on your Mac.
+A free, open-source Mac app that finds what is wasting space and helps you clear it safely. It works fully offline:
+it blocks its own internet access when it starts, and its AI runs on your Mac.
+
+- **Space map**: your whole Mac as boxes sized by the space they take, filling in live as it scans.
+- **Finds the usual waste**: caches, old `node_modules`, old Node and Python versions, leftovers of removed apps,
+  installers, duplicate files, near-duplicate photos, and big files and apps you have not used in months.
+- **Explains System Data**: splits that mystery number into parts you can understand.
+- **Makes files smaller**: videos, sound and pictures, with a quality slider and a full-screen side-by-side preview.
+- **On-device AI** (macOS 26): ask for "old videos over 1 GB", or ask what an item is and what deleting it might affect (a hint, not a verdict).
+- **Menu bar meter**: free space at a glance; look through what is likely safe and clear it from there.
+- **You stay in charge**: everything goes to the Trash first and can be put back, and nothing moves until you have seen it.
 
 ![The Space map](docs/space-map.png)
 
@@ -9,8 +18,9 @@ internet access when it starts, and its AI runs on your Mac.
 
 ## Install
 
-Needs macOS 15 (Sequoia) or later on an Apple Silicon Mac. The AI features (What is this?, the Ask box, folder
-summaries) need macOS 26 with Apple Intelligence switched on; everything else works without them, on macOS 15 too.
+Needs macOS 15 (Sequoia) or later on an Apple Silicon Mac. The AI features ("What is this, and what would deleting it
+affect?", the Ask box, folder summaries) need macOS 26 with Apple Intelligence switched on; everything else works
+without them, on macOS 15 too.
 
 1. Download the `.dmg` from the [latest release](https://github.com/shriyamgera/spacesmith/releases/latest).
 2. Open it and drag SpaceSmith into Applications.
@@ -38,6 +48,10 @@ cd spacesmith
    **Move to Trash**. The labels are suggestions and can be wrong: what you delete is your decision.
 4. The space comes back when you press **Delete all for good** in Trash history. Until then you can put anything back.
 
+Click any item to see why it is listed and how to get it back. On macOS 26, **What is this, and what would deleting it
+affect?** asks the on-device AI for a short note; treat it as a hint. **Shrink files** in the sidebar makes big videos,
+sound files and pictures smaller (see below).
+
 Say how much you need ("I need 10 GB") and it ticks the gentlest choices that reach it.
 For upkeep, open Settings (Cmd+comma) and switch on **Check once a day**, or use the menu bar (below).
 
@@ -51,7 +65,7 @@ For upkeep, open Settings (Cmd+comma) and switch on **Check once a day**, or use
 | Leftovers of removed apps | Library folders named after an app that is not on this Mac: not installed, not open, not known to macOS anywhere, and no app by the same maker. Not changed for 30 days. Folders with documents inside are marked "be careful" |
 | Installers and archives | Installers in Downloads or Desktop not opened for 30 days; zips with their unpacked folder beside them |
 | Duplicate files | Same size, then same SHA-256 of every byte. Copies that share their blocks on disk are left out, because deleting them frees nothing |
-| Similar photos | Near copies (edits, bursts, resized or re-saved copies) found with Apple's on-device image AI. Screenshots must also show the same text, number for number. The bigger, better-looking copy stays. Never marked safe |
+| Similar photos | Near copies (edits, bursts, resized or re-saved copies) found with Apple's on-device image AI. Screenshots must also show the same text, number for number. The bigger, better-looking copy stays. Never marked likely safe |
 | Big files not used | Over 100 MB, no sign of use for 180 days |
 | Apps not opened | Not opened for 180 days |
 | Worth a look | App data over 500 MB, and the disks of Docker, OrbStack, colima and lima. Shown only, never removed |
@@ -120,11 +134,12 @@ libraries are never offered. Looking at files does not count as opening them: Sp
 
 ## Menu bar
 
-Free space sits in the menu bar, with a warning sign below the level you set (15 GB unless you change it). Click it to see
-what is likely safe to clear. **Review and clear** shows the whole list first; only after you have looked does
-**I've looked: move these to the Trash** move them, checked again first as always. **Free it now** asks once more, then deletes just
-those for good. Closing the window keeps the menu bar; Settings can start SpaceSmith there
-when you log in. A desktop widget would need Xcode to build, so there is none.
+Free space sits in the menu bar, with a warning sign below the level you set (15 GB unless you change it). Click it to
+see what is likely safe to clear. **Review and clear** shows the whole list first; only after you have looked does
+**I've looked: move these to the Trash** move them, checked again first as always. **Free it now** asks once more, then
+deletes just those for good. To keep something out of it, choose **Always keep this** on that item in the app. Closing
+the window keeps the menu bar; Settings can start SpaceSmith there when you log in. A desktop widget would need Xcode
+to build, so there is none.
 
 ## Who decides
 
@@ -159,7 +174,8 @@ macOS 15 with its own tools by GitHub Actions (`.github/workflows/check.yml`).
 ./build-app.sh                            # builds SpaceSmith.app
 ./make-dmg.sh                             # builds it and packs it into a .dmg for a release
 swift run spacesmith-check                # all checks, on a made-up home folder
-swift run spacesmith-check advice         # scores the AI on made-up names
+swift run spacesmith-check advice         # scores the AI on made-up names (this and the next three need macOS 26)
+swift run spacesmith-check impact         # prints the AI's notes on what deleting would affect, to read yourself
 swift run spacesmith-check folders        # scores the AI on folder names
 swift run spacesmith-check queries        # scores the Ask box
 swift run spacesmith-check map-bench X    # times the space map on folder X
