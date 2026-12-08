@@ -17,7 +17,7 @@ extension AppModel {
     /// from the bit rate (video, AAC), else the last measured size, else the guess from the format.
     func estimate(_ i: ShrinkItem) -> Int64 {
         if let p = current(i) { return p.estimate }
-        return i.quickEstimate(setting(i)) ?? previews[i.path]?.estimate ?? i.guess
+        return i.quickEstimate(setting(i), measured: previews[i.path]) ?? previews[i.path]?.estimate ?? i.guess
     }
     func saving(_ items: [ShrinkItem]) -> Int64 { items.reduce(0) { $0 + max(0, $1.bytes - estimate($1)) } }
 
@@ -348,8 +348,8 @@ struct ShrinkNumbers: View {
             if wide {
                 HStack(spacing: 22) {
                     stat("Now", sizeText(item.bytes))
-                    stat("After", "about " + sizeText(after))
-                    stat("Saves", "\(pct)%")
+                    stat("After", "about " + sizeText(after)).opacity(fresh ? 1 : 0.55)
+                    stat("Saves", "\(pct)%").opacity(fresh ? 1 : 0.55)
                     if let m = p?.match { stat("Picture match", String(format: "%.3f", m)).opacity(fresh ? 1 : 0.5) }
                     verdict(p, fresh: fresh)
                     if busy { ProgressView().controlSize(.small) }
@@ -357,8 +357,9 @@ struct ShrinkNumbers: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     LabeledContent("Now", value: sizeText(item.bytes))
-                    LabeledContent("After", value: "about " + sizeText(after))
-                    LabeledContent("Saves", value: "about \(sizeText(save)) (\(pct)%)")
+                    // Grey until measured at this setting: while the slider moves it is worked out, not measured.
+                    LabeledContent("After", value: "about " + sizeText(after)).opacity(fresh ? 1 : 0.55)
+                    LabeledContent("Saves", value: "about \(sizeText(save)) (\(pct)%)").opacity(fresh ? 1 : 0.55)
                     if let m = p?.match {
                         LabeledContent("Picture match") {
                             HStack(spacing: 6) {

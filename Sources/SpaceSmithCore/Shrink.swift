@@ -156,7 +156,21 @@ public struct ShrinkItem: Identifiable, Hashable, Sendable {
 
     /// The size at this setting worked out without making anything, when the format allows it:
     /// video and AAC from their bit rates. Pictures and lossless sound need a preview.
-    public func quickEstimate(_ s: ShrinkSetting) -> Int64? {
+    /// Near a setting with a `measured` preview, the sums are corrected by how far off they were there: encoders
+    /// differ between Macs, and at low bit rates a grainy video cannot get as small as asked. Further away the
+    /// correction fades out, because how far off the sums are changes along the slider.
+    public func quickEstimate(_ s: ShrinkSetting, measured p: ShrinkPreview? = nil) -> Int64? {
+        guard let raw = rawEstimate(s) else { return nil }
+        guard let p, let at = rawEstimate(p.setting), at > 0, p.estimate > 0, aacBitrate(p.setting) != nil || kind == .video else { return raw }
+        let distance = abs(s.quality - p.setting.quality) + (s.to1080 == p.setting.to1080 ? 0 : 1)
+        let weight = max(0, 1 - distance / 0.25)
+        // Only the picture follows the bit rate; a video's sound is copied as it is.
+        let fixed = kind == .video ? Int64(audioRate * seconds / 8) : 0
+        let k = 1 + (Double(max(1, p.estimate - fixed)) / Double(max(1, at - fixed)) - 1) * weight
+        return fixed + Int64(Double(raw - fixed) * k)
+    }
+
+    func rawEstimate(_ s: ShrinkSetting) -> Int64? {
         switch kind {
         case .video: return Int64((videoBitrate(s) + audioRate) * seconds / 8 * 1.01)
         case .audio: return aacBitrate(s).map { Int64(Double($0) * seconds / 8 * 1.02) }

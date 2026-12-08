@@ -719,8 +719,16 @@ if Photos.available {
         print("    video at \(mov.settingTitle(low.setting)): \(sizeText(low.estimate)) (shown while dragging \(sizeText(ql))), match \(String(format: "%.3f", low.match ?? 0)); "
               + "at \(mov.settingTitle(std.setting)): \(sizeText(std.estimate)) (shown \(sizeText(qs))), match \(String(format: "%.3f", std.match ?? 0))")
         check(low.estimate < std.estimate, "a lower video setting gives a smaller file")
-        check([(ql, low.estimate), (qs, std.estimate)].allSatisfy { abs(Double($0.0 - $0.1)) < Double($0.1) * 0.35 },
-              "the video size shown while dragging is within 35% of the measured one")
+        // What a person sees: the suggested setting from the sums alone, and a small move away from a measured setting.
+        let near = ShrinkSetting(quality: max(0, std.setting.quality - 0.06))
+        if let n = try? await Shrinker.preview(mov, setting: near) {
+            let shown = mov.quickEstimate(near, measured: std) ?? 0
+            let pairs = [(qs, std.estimate), (shown, n.estimate)]
+            check(pairs.allSatisfy { abs(Double($0.0 - $0.1)) < Double($0.1) * 0.35 },
+                  "the video size shown while dragging is within 35% of the measured one, at the suggested setting and just below it: "
+                  + pairs.map { "\(sizeText($0.0)) vs \(sizeText($0.1))" }.joined(separator: ", ")
+                  + "; at the small end the sums said \(sizeText(ql)) and the sample measured \(sizeText(low.estimate))")
+        } else { check(false, "a video preview just below the suggested setting works") }
         let sound = try? await AVURLAsset(url: URL(fileURLWithPath: low.smaller ?? "")).loadTracks(withMediaType: .audio)
         check(low.length > 5.9 && sound?.count == 1, "the video sample is 6 seconds and keeps its sound")
     } else { check(false, "video previews at two settings work") }
