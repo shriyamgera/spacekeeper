@@ -127,6 +127,9 @@ struct MainView: View {
                 }
             }
         }
+        // The side-by-side view covers the whole window, sidebar and toolbar included.
+        .overlay { if let c = model.compared { CompareView(item: c).id(c.id) } }
+        .toolbar(model.comparing == nil ? .automatic : .hidden, for: .windowToolbar)
         // With the menu bar on, closing the window leaves only the menu bar, without a Dock icon.
         .onAppear { NSApp.setActivationPolicy(.regular) }
         .onDisappear { if model.settings.menuBar { NSApp.setActivationPolicy(.accessory) } }

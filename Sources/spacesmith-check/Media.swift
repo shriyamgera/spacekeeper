@@ -46,6 +46,41 @@ enum Media {
         done.wait()
     }
 
+    /// Gives a video a sound track, AAC like a phone's: a steady chord.
+    static func addSound(_ path: String, seconds: Int) async {
+        let sound = path + ".sound.m4a", joined = path + ".joined." + (path as NSString).pathExtension
+        do {
+            let f = try! AVAudioFile(forWriting: URL(fileURLWithPath: sound), settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100.0, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000,
+            ], commonFormat: .pcmFormatFloat32, interleaved: false)
+            let buf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: 44_100)!
+            for s in 0..<seconds {
+                for i in 0..<44_100 {
+                    let t = Double(s * 44_100 + i) / 44_100
+                    let w = 2 * Double.pi * t
+                    let chord: Double = sin(w * 261.6) + sin(w * 329.6) + sin(w * 392.0)
+                    let v = Float(chord / 5)
+                    buf.floatChannelData![0][i] = v
+                    buf.floatChannelData![1][i] = v
+                }
+                buf.frameLength = 44_100
+                try! f.write(from: buf)
+            }
+        }
+        let comp = AVMutableComposition()
+        let v = AVURLAsset(url: URL(fileURLWithPath: path)), a = AVURLAsset(url: URL(fileURLWithPath: sound))
+        let vt = try! await v.loadTracks(withMediaType: .video).first!, at = try! await a.loadTracks(withMediaType: .audio).first!
+        let length = try! await v.load(.duration)
+        let range = CMTimeRange(start: .zero, duration: length)
+        try! comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!.insertTimeRange(range, of: vt, at: .zero)
+        try! comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)!.insertTimeRange(range, of: at, at: .zero)
+        let s = AVAssetExportSession(asset: comp, presetName: AVAssetExportPresetPassthrough)!
+        try! await s.export(to: URL(fileURLWithPath: joined), as: path.hasSuffix(".mp4") ? .mp4 : .mov)
+        try? FileManager.default.removeItem(atPath: sound)
+        try! FileManager.default.removeItem(atPath: path)
+        try! FileManager.default.moveItem(atPath: joined, toPath: path)
+    }
+
     /// A recording as a 16-bit stereo WAV: changing chords with a little hiss, like a room recording.
     static func wav(_ path: String, seconds: Int) {
         try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -103,8 +138,10 @@ enum Media {
     }
 
     /// Things worth shrinking, and look-alikes that must be left alone.
-    static func fill(_ h: MadeUpHome) {
+    static func fill(_ h: MadeUpHome) async {
         video(h.p("Movies/Holiday 2025.mov"))
+        await addSound(h.p("Movies/Holiday 2025.mov"), seconds: 8)
+        video(h.p("Movies/Screen recording 1440p.mov"), seconds: 5, width: 2560, height: 1440, bitrate: 45_000_000)
         video(h.p("Movies/Already small.mov"), hevc: true, bitrate: 24_000_000)
         wav(h.p("Music/Recordings/Interview.wav"), seconds: 70)
         png(h.p("Desktop/Field notes.png"))

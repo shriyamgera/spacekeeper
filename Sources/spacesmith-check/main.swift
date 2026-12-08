@@ -12,7 +12,7 @@ if args.count == 3 && args[1] == "make-home" {
     h.fill()
     h.fillMore()
     Photos.fill(h)
-    Media.fill(h)
+    await Media.fill(h)
     print("Made-up home at \(h.root)")
     exit(0)
 }
@@ -624,26 +624,29 @@ check(tm.children.contains { $0.isTrash && $0.bytes == 50_000_000 } && tm.bytes 
 part("Make files smaller")
 if Photos.available {
     let h9 = newHome()
-    Media.fill(h9)
+    await Media.fill(h9)
     let p9 = Place(home: h9.root, real: false)
     let s9 = Scanner(place: p9, settings: Preferences(), trustAdded: false)
     _ = s9.run()
     let names = Set(s9.shrinkable.map { ($0.path as NSString).lastPathComponent })
-    check(names == ["Holiday 2025.mov", "Already small.mov", "Interview.wav", "Field notes.png", "server-export.log"],
+    check(names == ["Holiday 2025.mov", "Screen recording 1440p.mov", "Already small.mov", "Interview.wav", "Field notes.png", "server-export.log"],
           "the scan finds files that could be smaller, and none in projects, Library or a Photos library: \(names.sorted())")
     var items: [ShrinkItem] = []
     for c in s9.shrinkable { if let i = await Shrinker.inspect(c) { items.append(i) } }
     let byName = Dictionary(items.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
     check(byName["Already small.mov"] == nil, "a 1080p video already in HEVC is not offered")
     check(byName["Holiday 2025.mov"]?.detail.hasPrefix("H.264 · 1920 × 1080") == true, "the video's format is read: \(byName["Holiday 2025.mov"]?.detail ?? "-")")
-    check(byName["Interview.wav"]?.levels == [.best, .smaller] && byName["server-export.log"]?.detail.contains("packs to") == true,
-          "sound gets lossless and smaller choices; other files a packing estimate")
+    check(byName["Interview.wav"].map { $0.hasSlider && $0.aacBitrate($0.standard) == nil } == true
+          && byName["server-export.log"].map { !$0.hasSlider && $0.detail.contains("packs to") } == true,
+          "sound starts at lossless with a slider down to AAC; other files get a packing estimate and no slider")
+    check(byName["Screen recording 1440p.mov"].map { $0.can1080 && !$0.must1080 } == true && byName["Holiday 2025.mov"]?.can1080 == false,
+          "only videos taller than 1080 lines get the 1080p choice")
     let untouched = s9.shrinkable.allSatisfy { c in Files.info(c.path).map { Files.seconds($0.st_atimespec) == Files.seconds(c.st.st_atimespec) } ?? false }
     check(untouched, "looking at the files does not count as opening them")
 
     for i in items {
         do {
-            let pv = try await Shrinker.preview(i, level: .best)
+            let pv = try await Shrinker.preview(i, setting: i.standard)
             check(pv.estimate > 0 && pv.estimate < i.bytes * 9 / 10, "the \(i.kind) preview shows a real saving: \(sizeText(i.bytes)) to about \(sizeText(pv.estimate))")
             switch i.kind {
             case .video, .picture:
@@ -654,9 +657,38 @@ if Photos.available {
             }
         } catch { check(false, "the \(i.kind) preview works: \(error.localizedDescription)") }
     }
-    if let wav = byName["Interview.wav"], let aac = try? await Shrinker.preview(wav, level: .smaller) {
-        check(!aac.exact && aac.estimate < wav.bytes / 4, "AAC is much smaller and is not called lossless: about \(sizeText(aac.estimate))")
+    if let wav = byName["Interview.wav"], let aac = try? await Shrinker.preview(wav, setting: ShrinkSetting(quality: 0.5)) {
+        check(wav.settingTitle(aac.setting) == "AAC · 256 kbit/s" && !aac.exact && aac.estimate < wav.bytes / 4,
+              "AAC is much smaller and is not called lossless: \(wav.settingTitle(aac.setting)), about \(sizeText(aac.estimate))")
+        let quick = wav.quickEstimate(aac.setting) ?? 0
+        check(abs(Double(quick - aac.estimate)) < Double(aac.estimate) * 0.15, "the AAC size shown while dragging is close to the measured one: \(sizeText(quick)) vs \(sizeText(aac.estimate))")
     } else { check(false, "the AAC preview works") }
+
+    part("The quality slider")
+    if let png = byName["Field notes.png"],
+       let low = try? await Shrinker.preview(png, setting: ShrinkSetting(quality: 0.1)), let high = try? await Shrinker.preview(png, setting: ShrinkSetting(quality: 0.9)) {
+        print("    picture at \(png.settingTitle(low.setting)): \(sizeText(low.estimate)), match \(String(format: "%.3f", low.match ?? 0)); at \(png.settingTitle(high.setting)): \(sizeText(high.estimate)), match \(String(format: "%.3f", high.match ?? 0))")
+        check(low.estimate < high.estimate && (low.match ?? 1) <= (high.match ?? 0), "a lower picture setting gives a smaller file that matches less")
+    } else { check(false, "picture previews at two settings work") }
+    if let mov = byName["Holiday 2025.mov"],
+       let low = try? await Shrinker.preview(mov, setting: ShrinkSetting(quality: 0.15)), let std = try? await Shrinker.preview(mov, setting: mov.standard) {
+        let ql = mov.quickEstimate(low.setting) ?? 0, qs = mov.quickEstimate(std.setting) ?? 0
+        print("    video at \(mov.settingTitle(low.setting)): \(sizeText(low.estimate)) (shown while dragging \(sizeText(ql))), match \(String(format: "%.3f", low.match ?? 0)); "
+              + "at \(mov.settingTitle(std.setting)): \(sizeText(std.estimate)) (shown \(sizeText(qs))), match \(String(format: "%.3f", std.match ?? 0))")
+        check(low.estimate < std.estimate, "a lower video setting gives a smaller file")
+        check([(ql, low.estimate), (qs, std.estimate)].allSatisfy { abs(Double($0.0 - $0.1)) < Double($0.1) * 0.35 },
+              "the video size shown while dragging is within 35% of the measured one")
+        let sound = try? await AVURLAsset(url: URL(fileURLWithPath: low.smaller ?? "")).loadTracks(withMediaType: .audio)
+        check(low.length > 5.9 && sound?.count == 1, "the video sample is 6 seconds and keeps its sound")
+    } else { check(false, "video previews at two settings work") }
+    if let big = byName["Screen recording 1440p.mov"] {
+        let s = ShrinkSetting(quality: big.standard.quality, to1080: true)
+        if let p = try? await Shrinker.preview(big, setting: s), let out = p.smaller,
+           let size = try? await AVURLAsset(url: URL(fileURLWithPath: out)).loadTracks(withMediaType: .video).first?.load(.naturalSize) {
+            print("    1440p video at \(big.settingTitle(s)): \(sizeText(p.estimate)), match \(String(format: "%.3f", p.match ?? 0))")
+            check(size == CGSize(width: 1920, height: 1080) && big.settingTitle(s).hasSuffix("1080p"), "the 1080p choice makes a 1920 × 1080 picture: \(size)")
+        } else { check(false, "the 1080p preview works") }
+    }
     let stillUntouched = s9.shrinkable.allSatisfy { c in Files.info(c.path).map { Stamp($0) == Stamp(c.st) && Files.seconds($0.st_atimespec) == Files.seconds(c.st.st_atimespec) } ?? false }
     check(stillUntouched, "previews change nothing about the originals")
 
@@ -694,7 +726,7 @@ if Photos.available {
     if var png = byName["Field notes.png"] {
         let fh = FileHandle(forWritingAtPath: png.path)!
         fh.seekToEndOfFile(); fh.write(Data([0])); try? fh.close()
-        do { _ = try await Shrinker.shrink(png, level: .best, place: p9); check(false, "a changed file is refused") }
+        do { _ = try await Shrinker.shrink(png, setting: png.standard, place: p9); check(false, "a changed file is refused") }
         catch { check(error.localizedDescription.contains("changed"), "a file changed after the scan is left alone: \(error.localizedDescription)") }
         png.stamp = Stamp(Files.info(png.path)!)
         png.bytes = Files.measure(png.path).bytes
@@ -705,7 +737,7 @@ if Photos.available {
     for i in items {
         let mtime = Files.info(i.path).map { Files.seconds($0.st_mtimespec) } ?? 0
         do {
-            let d = try await Shrinker.shrink(i, level: .best, place: p9)
+            let d = try await Shrinker.shrink(i, setting: i.can1080 ? ShrinkSetting(quality: i.standard.quality, to1080: true) : i.standard, place: p9)
             done[i.name] = d
             check(Files.info(d.moved.trashPath) != nil && d.moved.item.kind == .shrunk, "the original \(i.name) is in the Trash, ready to put back")
             check(d.newBytes < i.bytes && Files.info(d.newPath).map { abs(Files.seconds($0.st_mtimespec) - mtime) < 0.01 } == true,
@@ -718,7 +750,14 @@ if Photos.available {
         let len = try? await a.load(.duration).seconds
         check(codec == kCMVideoCodecType_HEVC && abs((len ?? 0) - 8) < 0.2 && v.newPath == byName["Holiday 2025.mov"]?.path,
               "the video is HEVC, as long as before, under the same name")
+        let sound = try? await a.loadTracks(withMediaType: .audio).first
+        let soundLength = try? await sound?.load(.timeRange).duration.seconds
+        check(abs((soundLength ?? 0) - 8) < 0.2, "the smaller video keeps its sound, all 8 seconds: \(soundLength ?? 0)")
     }
+    if let big = done["Screen recording 1440p.mov"] {
+        let size = try? await AVURLAsset(url: URL(fileURLWithPath: big.newPath)).loadTracks(withMediaType: .video).first?.load(.naturalSize)
+        check(size == CGSize(width: 1920, height: 1080), "the 1440p video made 1080p is 1920 × 1080: \(String(describing: size))")
+    } else { check(false, "the 1440p video can be made 1080p") }
     if let w = done["Interview.wav"] {
         let a = try? AVAudioFile(forReading: URL(fileURLWithPath: w.moved.trashPath)), b = try? AVAudioFile(forReading: URL(fileURLWithPath: w.newPath))
         check(w.newPath.hasSuffix("Interview.m4a") && a != nil && a?.length == b?.length && Shrinker.sameSound(w.moved.trashPath, w.newPath),

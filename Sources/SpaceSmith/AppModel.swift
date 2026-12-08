@@ -76,13 +76,18 @@ final class AppModel: ObservableObject {
     private var takenOff: [String: (node: MapNode?, shrunk: MapNode?, bytes: Int64)] = [:]
 
     // MARK: Shrinking state
-    enum PreviewState { case making, ready(ShrinkPreview), failed(String) }
     @Published var shrinkItems: [ShrinkItem] = []
     @Published var shrinkLooking = false
     @Published var shrinkTicked: Set<String> = []
     @Published var shrinkFocus: String?
-    @Published var shrinkLevels: [String: ShrinkLevel] = [:]
-    @Published var previews: [String: PreviewState] = [:]
+    /// Where each file's quality slider sits, once it was moved.
+    @Published var shrinkSettings: [String: ShrinkSetting] = [:]
+    /// The latest preview of each file, the files being measured now, and why a preview failed.
+    @Published var previews: [String: ShrinkPreview] = [:]
+    @Published var measuring: Set<String> = []
+    @Published var previewErrors: [String: String] = [:]
+    /// The file open in the big side-by-side view.
+    @Published var comparing: String?
     @Published var shrinking: (done: Int, total: Int, name: String)?
     var shrinkStop = StopFlag()
     /// Map boxes changed by shrinking, by history item, so a put-back can undo the change.

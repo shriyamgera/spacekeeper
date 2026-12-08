@@ -84,24 +84,59 @@ enum Snapshot {
         while model.shrinkLooking { await wait(0.1) }
         model.page = .shrink
         print("Shrink:", model.shrinkItems.map { "\($0.name) \($0.detail)" })
+        func measured(_ i: ShrinkItem) async {
+            await wait(0.4)
+            var left = 300
+            while model.measuring.contains(i.path) || (model.current(i) == nil && model.previewErrors[i.path] == nil), left > 0 { await wait(0.1); left -= 1 }
+            if let p = model.current(i) {
+                print("Preview \(i.name) at \(i.settingTitle(p.setting)):", sizeText(i.bytes), "to about", sizeText(p.estimate),
+                      "match", p.match.map { String(format: "%.3f", $0) } ?? "-", p.exact ? "exact" : "")
+            }
+            if let why = model.previewErrors[i.path] { print("Preview \(i.name) failed:", why) }
+        }
         func previewOf(_ name: String) async -> ShrinkItem? {
             guard let i = model.shrinkItems.first(where: { $0.name == name }) else { return nil }
             model.shrinkFocus = i.id
-            model.makePreview(i)
-            var left = 300
-            while case .making? = model.previewState(i), left > 0 { await wait(0.1); left -= 1 }
-            if case .ready(let p)? = model.previewState(i) { print("Preview \(name):", sizeText(i.bytes), "to about", sizeText(p.estimate), "match", p.match.map { String(format: "%.3f", $0) } ?? "-", p.exact ? "exact" : "") }
-            if case .failed(let why)? = model.previewState(i) { print("Preview \(name) failed:", why) }
+            await measured(i)
             return i
         }
         model.shrinkTicked = Set(model.shrinkItems.prefix(2).map(\.id))
         await save("2s-shrink", main)
-        _ = await previewOf("Holiday 2025.mov")
-        await save("2s-shrink-video", main)
-        _ = await previewOf("Field notes.png")
-        await save("2s-shrink-picture", main)
-        _ = await previewOf("Interview.wav")
-        await save("2s-shrink-audio", main)
+        if let v = await previewOf("Holiday 2025.mov") {
+            await save("2s-shrink-video", main)
+            // The big side-by-side view: still frames to zoom into, then both playing in step.
+            model.comparing = v.id
+            await wait(1.5)
+            await save("2s-compare-video", main)
+            // The slider moved to the small end: the size follows at once, the match once measured.
+            model.setSetting(ShrinkSetting(quality: 0.1), for: v)
+            await wait(0.05)
+            print("While dragging \(v.name) to \(v.settingTitle(model.setting(v))): about", sizeText(model.estimate(v)))
+            await measured(v)
+            await save("2s-compare-video-small", main)
+            model.comparing = nil
+        }
+        if let pic = await previewOf("Field notes.png") {
+            await save("2s-shrink-picture", main)
+            model.comparing = pic.id
+            await wait(1)
+            await save("2s-compare-picture", main)
+            model.setSetting(ShrinkSetting(quality: 0), for: pic)
+            await measured(pic)
+            await save("2s-compare-picture-small", main)
+            model.setSetting(pic.standard, for: pic)
+            await measured(pic)
+            model.comparing = nil
+        }
+        if let wav = await previewOf("Interview.wav") {
+            await save("2s-shrink-audio", main)
+            model.setSetting(ShrinkSetting(quality: 0.5), for: wav)
+            await measured(wav)
+            model.comparing = wav.id
+            await wait(0.8)
+            await save("2s-compare-audio", main)
+            model.comparing = nil
+        }
         if let log = model.shrinkItems.first(where: { $0.kind == .file }) {
             model.shrinkTicked = []
             model.shrink([log])
