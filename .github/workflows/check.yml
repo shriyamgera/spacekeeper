@@ -10,12 +10,17 @@ on:
 permissions:
   contents: read
 
+# bash with pipefail, so a failing build or check fails its step even when its output goes through tee.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Use Xcode 16 (the macOS 15 tools)
         run: |
@@ -34,11 +39,12 @@ jobs:
 
       - name: Run the checks
         run: |
-          swift run spacesmith-check 2>&1 | tee checks.log || {
-            sed -nE 's#^ *FAILED: (.*)$#::error::\1#p' checks.log | head -50
-            exit 1
-          }
+          set +e
+          swift run spacesmith-check 2>&1 | tee checks.log
+          status=${PIPESTATUS[0]}
+          sed -nE 's#^ *FAILED: (.*)$#::error::\1#p' checks.log | head -50
           echo "::notice::$(tail -1 checks.log)"
+          exit $status
 
       - name: Build the app and start it
         run: |
