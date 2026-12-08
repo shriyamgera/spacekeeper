@@ -2,6 +2,19 @@
 # Builds SpaceSmith.app next to this script. Needs only Apple's Command Line Tools. Downloads nothing.
 set -e
 cd "${0:A:h}"
+# It needs macOS 26 and Swift 6. Say so plainly rather than let the compiler fail with a puzzling message.
+os=$(sw_vers -productVersion)
+if (( ${os%%.*} < 26 )); then
+    echo "SpaceSmith needs macOS 26 or later, and this Mac has macOS $os."
+    echo "It uses the on-device AI and other parts that only macOS 26 has, so it cannot be built or run here."
+    exit 1
+fi
+swiftv=$(swift --version 2>/dev/null | sed -nE 's/.*Swift version ([0-9]+)\..*/\1/p' | head -1)
+if [[ -z $swiftv ]] || (( swiftv < 6 )); then
+    echo "SpaceSmith needs Swift 6, which comes with the Command Line Tools for macOS 26. This Mac has Swift ${swiftv:-none}."
+    echo "Update them in System Settings → General → Software Update, or run: xcode-select --install"
+    exit 1
+fi
 swift build -c release --product SpaceSmith --disable-automatic-resolution
 app=SpaceSmith.app
 rm -rf $app

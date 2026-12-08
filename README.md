@@ -19,13 +19,14 @@ without it.
    next to SpaceSmith. You only do this once.
 
 **Rather not open an unsigned app? Build it yourself** from this source. An app you build on your own Mac opens without
-the warning. It needs Apple's free Command Line Tools (`xcode-select --install`), and the build downloads nothing.
+the warning. It needs macOS 26 and Apple's free Command Line Tools for macOS 26, which include Swift 6
+(`xcode-select --install`, or Software Update if older ones are installed). The build downloads nothing, and it stops
+with a plain message if the Mac or the tools are too old.
 
 ```
 git clone https://github.com/shriyamgera/spacesmith.git
 cd spacesmith
-./build-app.sh
-mv SpaceSmith.app /Applications/
+./build-app.sh && mv SpaceSmith.app /Applications/
 ```
 
 ## Use it
