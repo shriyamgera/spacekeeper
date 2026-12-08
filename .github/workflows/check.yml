@@ -29,6 +29,7 @@ jobs:
           sw_vers
           xcrun swift --version
           echo "SDK: $(xcrun --show-sdk-version)"
+          echo "::notice::Built with $(xcrun swift --version 2>/dev/null | sed -nE 's/.*(Swift version [0-9.]+).*/\1/p' | head -1) and the macOS $(xcrun --show-sdk-version) SDK"
 
       - name: Build
         run: |
