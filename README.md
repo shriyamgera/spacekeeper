@@ -18,9 +18,6 @@ without it.
    developer ID. Press **Done**, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**
    next to SpaceSmith. You only do this once.
 
-SpaceSmith was called SpaceKeeper until December 2026. If you used that, your settings and Trash history come across
-by themselves; you can delete the old app.
-
 **Or build it yourself**, with Apple's Command Line Tools (`xcode-select --install`). The build downloads nothing.
 
 ```
