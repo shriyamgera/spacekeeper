@@ -198,18 +198,19 @@ enum Demo {
             }
         }
 
-        film.card = ["SpaceSmith", "A free Mac clean-up app that works fully offline"]
+        // The Overview page shows this Mac's real free space, so the demo starts on the map.
+        model.page = .map
+        film.card = ["SpaceSmith", "A Mac clean-up app that works fully offline"]
         await wait(3)
 
-        say("Everything stays on your Mac: no internet, no account")
-        await wait(2.5)
-
         say("The space map fills in as it scans")
-        model.page = .map
         model.scan()
         while model.scanning { await wait(0.1) }
         await wait(1.5)
         still("1-space-map")
+
+        say("It all runs on your Mac: no internet, no account")
+        await wait(2.5)
 
         say("Colour it by what's safe to clear, file type or age")
         model.mapColors = .type
@@ -245,13 +246,13 @@ enum Demo {
         model.clearQuery()
 
         say("It finds old caches, duplicates, app leftovers and more")
-        model.page = .overview
+        model.page = .kind(.cache)
+        model.focused = nil
         await wait(2.8)
 
-        model.page = .kind(.bigUnused)
-        let big = model.items(.bigUnused)
-        if let f = big.first(where: { $0.name.contains("wedding") }) ?? big.first {
-            say("The AI says what deleting a file would affect. You decide")
+        let caches = model.items(.cache)
+        if let f = caches.first(where: { $0.path.localizedCaseInsensitiveContains("spotify") }) ?? caches.first {
+            say("The AI says what deleting something would affect. You decide")
             model.focused = f.id
             // macOS slows the on-device model for apps in the background, so stay in front and try again if it gave up.
             for _ in 0..<3 {
@@ -295,7 +296,7 @@ enum Demo {
             model.comparing = nil
         }
 
-        film.card = ["Free and open source", "github.com/shriyamgera/spacesmith"]
+        film.card = ["Open source", "github.com/shriyamgera/spacesmith"]
         await wait(3.5)
         await film.finish()
         print("Demo saved in", dir)
