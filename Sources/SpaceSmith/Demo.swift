@@ -250,11 +250,22 @@ enum Demo {
         say("It finds old caches, duplicates, app leftovers and more")
         model.page = .kind(.cache)
         model.focused = nil
-        await wait(2.8)
+        let shownFrom = Date()
+        // While that page shows, quietly find a well-known tool the on-device AI gives a full answer for.
+        var pick: Finding?
+        for end in ["Library/Caches/Homebrew", ".npm/_cacache", ".pyenv/versions/3.9.18", ".nvm/versions/node/v16.20.2", ".gradle/daemon"] {
+            guard let f = model.findings.first(where: { $0.path.hasSuffix(end) }) else { continue }
+            NSApp.activate()
+            guard let o = try? await Adviser.ask(about: f, place: model.place),
+                  (try? await Adviser.impact(of: f, place: model.place, about: o)) != nil else { continue }
+            pick = f
+            break
+        }
+        await wait(max(0, 2.8 - Date().timeIntervalSince(shownFrom)))
 
-        let caches = model.items(.cache)
-        if let f = caches.first(where: { $0.path.localizedCaseInsensitiveContains("spotify") }) ?? caches.first {
+        if let f = pick ?? model.items(.cache).first {
             say("The AI says what deleting something would affect. You decide")
+            model.page = .kind(f.kind)
             model.focused = f.id
             // macOS slows the on-device model for apps in the background, so stay in front and try again if it gave up.
             for _ in 0..<3 {
