@@ -5,14 +5,7 @@ import SpaceSmithCore
 /// Takes pictures of the app's own window, on a made-up home only. Used to check how it looks.
 @MainActor
 enum Snapshot {
-    /// A photo of one of this app's own windows, exactly as macOS draws it. macOS allows that without
-    /// screen-recording permission, and nothing else on the screen can be in it.
-    static func photo(_ w: NSWindow) -> CGImage? {
-        typealias Make = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-        guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        let onlyThisWindow: UInt32 = 1 << 3, withoutShadow: UInt32 = 1
-        return unsafeBitCast(f, to: Make.self)(.null, onlyThisWindow, UInt32(w.windowNumber), withoutShadow)?.takeRetainedValue()
-    }
+    static func photo(_ w: NSWindow) -> CGImage? { windowPhoto(CGWindowID(w.windowNumber)) }
 
     /// True when the sidebar and page area are exactly as tall as the window, not pushed out of it.
     static func inPlace(_ w: NSWindow) -> Bool {

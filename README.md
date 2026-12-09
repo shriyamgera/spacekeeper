@@ -183,6 +183,7 @@ swift run spacesmith-check make-photo-home X 240 120   # made-up photos and scre
 swift run spacesmith-check scan-bench X   # memory after each step of a scan
 swift run spacesmith-check make-home X    # makes a made-up home to try the app on:
 open -n SpaceSmith.app --args --home X    # (give the full path of X)
+open -n SpaceSmith.app --args --home X --demo D   # films a short silent demo of its own window into folder D
 ```
 
 After a rebuild macOS asks for folder access again.

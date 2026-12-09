@@ -41,6 +41,7 @@ final class AppModel: ObservableObject {
     @Published var mapRoot: MapNode?
     @Published var mapPick: MapNode?
     @Published var mapQuery = MapQuery()
+    @Published var mapQuestion = ""
     @Published var mapColors = MapColors.verdict
     @Published var mapMatches: [MapNode] = []
     @Published var asking = false

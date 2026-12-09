@@ -62,7 +62,6 @@ struct SpaceMapPage: View {
     @State private var hovered: MapNode?
     @State private var point = CGPoint.zero
     @State private var spotlight: AnyHashable?
-    @State private var question = ""
 
     private var dark: Bool { scheme == .dark }
     private var colors: MapColors { model.mapColors }
@@ -145,12 +144,12 @@ struct SpaceMapPage: View {
     private var askBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "sparkle.magnifyingglass").foregroundStyle(.secondary)
-            TextField("Ask the on-device AI, such as: old videos over 1 GB", text: $question)
-                .textFieldStyle(.plain).onSubmit { model.askMap(question) }
+            TextField("Ask the on-device AI, such as: old videos over 1 GB", text: $model.mapQuestion)
+                .textFieldStyle(.plain).onSubmit { model.askMap(model.mapQuestion) }
             if model.asking {
                 ProgressView().controlSize(.small)
             } else if !model.mapQuery.isEmpty || model.askNote != nil {
-                Button("Clear") { question = ""; model.clearQuery() }.controlSize(.small)
+                Button("Clear") { model.mapQuestion = ""; model.clearQuery() }.controlSize(.small)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -225,7 +224,7 @@ struct SpaceMapPage: View {
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
-                if case .active(let p) = phase {
+                if case .active(let p) = phase, !filming {
                     point = p
                     hovered = MapLayout.hit(drawn.cells, p)?.node
                 } else { hovered = nil }

@@ -7,7 +7,10 @@ struct SpaceSmithApp: App {
     var body: some Scene {
         Window("SpaceSmith", id: "main") {
             MainView().environmentObject(model).frame(minWidth: 900, minHeight: 560)
-                .task { if let out = value("--snapshot") { await Snapshot.take(model, to: out) } }
+                .task {
+                    if let out = value("--snapshot") { await Snapshot.take(model, to: out) }
+                    if let out = value("--demo") { await Demo.record(model, to: out) }
+                }
         }
         .defaultSize(width: 1120, height: 720)
         .defaultLaunchBehavior(menuOnly ? .suppressed : .presented)
