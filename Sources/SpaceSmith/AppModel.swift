@@ -257,7 +257,8 @@ final class AppModel: ObservableObject {
 
     /// The installed app a cache folder such as "com.spotify.client" belongs to.
     private func owner(_ f: Finding) -> URL? {
-        guard f.kind == .cache, f.title == f.name, f.name.contains(".") else { return nil }
+        // A made-up home has no apps of its own, so nothing about this Mac's apps may show in it.
+        guard place.real, f.kind == .cache, f.title == f.name, f.name.contains(".") else { return nil }
         if let known = apps[f.name] { return known }
         let id = f.name.hasSuffix(".ShipIt") ? String(f.name.dropLast(7)) : f.name
         let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
@@ -291,7 +292,7 @@ final class AppModel: ObservableObject {
         let name = (folder as NSString).lastPathComponent
         var id = name
         if let r = id.range(of: #"^[A-Z0-9]{10}\."#, options: .regularExpression) { id = String(id[r.upperBound...]) }
-        guard id.split(separator: ".").count >= 3 else { return nil }
+        guard place.real, id.split(separator: ".").count >= 3 else { return nil }
         if let known = appNames[id] { return known }
         let found = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { $0.deletingPathExtension().lastPathComponent }
         appNames[id] = .some(found)
