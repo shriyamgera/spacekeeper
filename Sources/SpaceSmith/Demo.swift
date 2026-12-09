@@ -86,8 +86,7 @@ final class Film: @unchecked Sendable {
     private func picture() -> CIImage? {
         let (caption, card) = lock.withLock { (words, cardLines) }
         if let card {
-            // The first and last cards are light, like the app's own windows.
-            return background("card " + card.joined(separator: "\n"), light: true) { c in
+            return background("card " + card.joined(separator: "\n")) { c in
                 var y = CGFloat(Self.height) / 2 + CGFloat(card.count - 1) * 40
                 for (n, line) in card.enumerated() {
                     Self.write(line, size: n == 0 ? (card.count == 1 ? 110 : 96) : 44, weight: n == 0 ? .bold : .regular,
@@ -104,12 +103,12 @@ final class Film: @unchecked Sendable {
         let size = CGSize(width: CGFloat(photo.width) * s, height: CGFloat(photo.height) * s)
         let spot = CGRect(x: (area.midX - size.width / 2).rounded(), y: (area.maxY - size.height).rounded(), width: size.width, height: size.height)
         // The window's outline never changes during the demo, so its shadow is drawn once, with the caption.
-        let back = background("caption " + caption, light: false) { c in
+        let back = background("caption " + caption) { c in
             c.saveGState()
-            c.setShadow(offset: CGSize(width: 0, height: -14), blur: 44, color: CGColor(gray: 0, alpha: 0.55))
+            c.setShadow(offset: CGSize(width: 0, height: -14), blur: 44, color: CGColor(gray: 0, alpha: 0.22))
             c.draw(photo, in: spot)
             c.restoreGState()
-            Self.write(caption, size: 46, weight: .semibold, ink: CGColor(gray: 1, alpha: 1), centreY: band / 2, in: c)
+            Self.write(caption, size: 46, weight: .semibold, ink: CGColor(gray: 0.11, alpha: 1), centreY: band / 2, in: c)
         }
         let live = CIImage(cgImage: photo)
             .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: s, kCIInputAspectRatioKey: 1.0])
@@ -117,13 +116,12 @@ final class Film: @unchecked Sendable {
         return live.composited(over: back)
     }
 
-    private func background(_ key: String, light: Bool, _ paint: (CGContext) -> Void) -> CIImage {
+    /// A light background, like the app's own windows.
+    private func background(_ key: String, _ paint: (CGContext) -> Void) -> CIImage {
         if let base, base.key == key { return base.image }
         let c = CGContext(data: nil, width: Self.width, height: Self.height, bitsPerComponent: 8, bytesPerRow: 0, space: Self.srgb,
                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        let colors = light
-            ? [CGColor(srgbRed: 0.97, green: 0.97, blue: 0.98, alpha: 1), CGColor(srgbRed: 0.89, green: 0.90, blue: 0.93, alpha: 1)]
-            : [CGColor(srgbRed: 0.09, green: 0.11, blue: 0.17, alpha: 1), CGColor(srgbRed: 0.19, green: 0.23, blue: 0.35, alpha: 1)]
+        let colors = [CGColor(srgbRed: 0.97, green: 0.97, blue: 0.98, alpha: 1), CGColor(srgbRed: 0.89, green: 0.90, blue: 0.93, alpha: 1)]
         let g = CGGradient(colorsSpace: Self.srgb, colors: colors as CFArray, locations: [0, 1])!
         c.drawLinearGradient(g, start: .zero, end: CGPoint(x: Self.width, y: Self.height), options: [])
         c.interpolationQuality = .high
