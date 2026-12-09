@@ -86,10 +86,12 @@ final class Film: @unchecked Sendable {
     private func picture() -> CIImage? {
         let (caption, card) = lock.withLock { (words, cardLines) }
         if let card {
-            return background("card " + card.joined(separator: "\n")) { c in
+            // The first and last cards are light, like the app's own windows.
+            return background("card " + card.joined(separator: "\n"), light: true) { c in
                 var y = CGFloat(Self.height) / 2 + CGFloat(card.count - 1) * 40
                 for (n, line) in card.enumerated() {
-                    Self.write(line, size: n == 0 ? 96 : 44, weight: n == 0 ? .bold : .regular, alpha: n == 0 ? 1 : 0.85, centreY: y, in: c)
+                    Self.write(line, size: n == 0 ? (card.count == 1 ? 110 : 96) : 44, weight: n == 0 ? .bold : .regular,
+                               ink: CGColor(gray: 0.11, alpha: n == 0 ? 1 : 0.7), centreY: y, in: c)
                     y -= n == 0 ? 110 : 64
                 }
             }
@@ -102,12 +104,12 @@ final class Film: @unchecked Sendable {
         let size = CGSize(width: CGFloat(photo.width) * s, height: CGFloat(photo.height) * s)
         let spot = CGRect(x: (area.midX - size.width / 2).rounded(), y: (area.maxY - size.height).rounded(), width: size.width, height: size.height)
         // The window's outline never changes during the demo, so its shadow is drawn once, with the caption.
-        let back = background("caption " + caption) { c in
+        let back = background("caption " + caption, light: false) { c in
             c.saveGState()
             c.setShadow(offset: CGSize(width: 0, height: -14), blur: 44, color: CGColor(gray: 0, alpha: 0.55))
             c.draw(photo, in: spot)
             c.restoreGState()
-            Self.write(caption, size: 46, weight: .semibold, alpha: 1, centreY: band / 2, in: c)
+            Self.write(caption, size: 46, weight: .semibold, ink: CGColor(gray: 1, alpha: 1), centreY: band / 2, in: c)
         }
         let live = CIImage(cgImage: photo)
             .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: s, kCIInputAspectRatioKey: 1.0])
@@ -115,11 +117,13 @@ final class Film: @unchecked Sendable {
         return live.composited(over: back)
     }
 
-    private func background(_ key: String, _ paint: (CGContext) -> Void) -> CIImage {
+    private func background(_ key: String, light: Bool, _ paint: (CGContext) -> Void) -> CIImage {
         if let base, base.key == key { return base.image }
         let c = CGContext(data: nil, width: Self.width, height: Self.height, bitsPerComponent: 8, bytesPerRow: 0, space: Self.srgb,
                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-        let colors = [CGColor(srgbRed: 0.09, green: 0.11, blue: 0.17, alpha: 1), CGColor(srgbRed: 0.19, green: 0.23, blue: 0.35, alpha: 1)]
+        let colors = light
+            ? [CGColor(srgbRed: 0.97, green: 0.97, blue: 0.98, alpha: 1), CGColor(srgbRed: 0.89, green: 0.90, blue: 0.93, alpha: 1)]
+            : [CGColor(srgbRed: 0.09, green: 0.11, blue: 0.17, alpha: 1), CGColor(srgbRed: 0.19, green: 0.23, blue: 0.35, alpha: 1)]
         let g = CGGradient(colorsSpace: Self.srgb, colors: colors as CFArray, locations: [0, 1])!
         c.drawLinearGradient(g, start: .zero, end: CGPoint(x: Self.width, y: Self.height), options: [])
         c.interpolationQuality = .high
@@ -129,10 +133,10 @@ final class Film: @unchecked Sendable {
         return image
     }
 
-    private static func write(_ s: String, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat, centreY: CGFloat, in c: CGContext) {
+    private static func write(_ s: String, size: CGFloat, weight: NSFont.Weight, ink: CGColor, centreY: CGFloat, in c: CGContext) {
         let a = NSAttributedString(string: s, attributes: [
             .font: NSFont.systemFont(ofSize: size, weight: weight),
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: alpha)])
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink])
         let line = CTLineCreateWithAttributedString(a)
         var ascent: CGFloat = 0, descent: CGFloat = 0
         let lineWidth = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
@@ -200,8 +204,8 @@ enum Demo {
 
         // The Overview page shows this Mac's real free space, so the demo starts on the map.
         model.page = .map
-        film.card = ["SpaceSmith", "A Mac clean-up app that works fully offline"]
-        await wait(3)
+        film.card = ["SpaceSmith"]
+        await wait(2)
 
         say("The space map fills in as it scans")
         model.scan()
